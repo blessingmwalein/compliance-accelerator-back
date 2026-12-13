@@ -90,6 +90,10 @@ export interface AcceptanceRecord {
 export interface RiskAggregateRow {
   id: string;
   status: RiskStatus;
+  category: RiskCategory | null;
+  frameworkId: string | null;
+  framework: { code: string; name: string } | null;
+  inherentScore: number | null;
   inherentLevel: RiskLevel | null;
   residualLevel: RiskLevel | null;
   inherentLikelihood: number | null;
@@ -187,6 +191,10 @@ const toAcceptance = (row: AcceptanceRow): AcceptanceRecord => {
 const AGGREGATE_SELECT = {
   id: true,
   status: true,
+  category: true,
+  frameworkId: true,
+  framework: { select: { code: true, name: true } },
+  inherentScore: true,
   inherentLevel: true,
   residualLevel: true,
   inherentLikelihood: true,
@@ -233,6 +241,10 @@ export interface ListOptions {
   severity?: number;
   /** Hide CLOSED risks: a register view that only wants what is still carried. */
   excludeClosed?: boolean;
+  /** Only risks whose INHERENT band is this one (the Level column the register prints). */
+  level?: RiskLevel;
+  /** Only risks tagged with this framework. */
+  frameworkId?: string;
 }
 
 /**
@@ -256,6 +268,8 @@ export class RisksRepository extends TenantRepository {
             ? { status: { not: 'CLOSED' as const } }
             : {}),
         ...(options.category ? { category: options.category } : {}),
+        ...(options.level ? { inherentLevel: options.level } : {}),
+        ...(options.frameworkId ? { frameworkId: options.frameworkId } : {}),
         ...(options.businessUnitId ? { businessUnitId: options.businessUnitId } : {}),
         ...(options.governanceAreaId ? { governanceAreaId: options.governanceAreaId } : {}),
         ...(options.ownerMembershipId ? { ownerMembershipId: options.ownerMembershipId } : {}),

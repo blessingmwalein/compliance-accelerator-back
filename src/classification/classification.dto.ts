@@ -19,8 +19,10 @@ import { OptionalOrNull, TrimText, TrimToNull } from '../common/validators/nulla
 import {
   CLASSIFICATION_TIERS,
   DATA_POSTURES,
+  LEGACY_SENSITIVITIES,
   type ClassificationTier,
   type DataPosture,
+  type LegacySensitivity,
 } from '../domain/registers/records.js';
 
 /** A calendar date (`YYYY-MM-DD`): stored in a DATE column, judged in the organisation's time zone. */
@@ -67,6 +69,22 @@ export class ClassificationLevelDto {
 
   /** A control stated for this level by the organisation, not one the platform has verified. */
   encryptionRequired!: boolean;
+
+  /** Multi-factor authentication required at this level. Stated by the organisation, never verified. */
+  mfaRequired!: boolean;
+
+  /** Data-loss-prevention rules enabled at this level. Stated by the organisation, never verified. */
+  dlpEnabled!: boolean;
+
+  /** Who may reach data at this level, in the organisation's words. Null when nobody wrote it. */
+  accessRestrictions!: string | null;
+
+  /** Where data at this level is stored, in the organisation's words. Null when nobody wrote it. */
+  storageLocation!: string | null;
+
+  /** The reference app's legacy sensitivity word; informational and never derived. Null when none was stated. */
+  @ApiProperty({ enum: LEGACY_SENSITIVITIES, enumName: 'LegacySensitivity', nullable: true })
+  legacySensitivity!: LegacySensitivity | null;
 
   /** The membership id of the member who owns this level, if set. */
   ownerMembershipId!: string | null;
@@ -202,6 +220,42 @@ export class CreateClassificationLevelDto {
   @IsBoolean()
   encryptionRequired?: boolean;
 
+  /** Default false: a level nobody has assessed does not claim that MFA is required at it. */
+  @ApiPropertyOptional({ type: Boolean, default: false })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  mfaRequired?: boolean;
+
+  /** Default false: a level nobody has assessed does not claim that DLP rules are enabled at it. */
+  @ApiPropertyOptional({ type: Boolean, default: false })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  dlpEnabled?: boolean;
+
+  @TrimToNull()
+  @OptionalOrNull()
+  @IsString()
+  @MaxLength(2000)
+  accessRestrictions?: string | null;
+
+  @TrimToNull()
+  @OptionalOrNull()
+  @IsString()
+  @MaxLength(200)
+  storageLocation?: string | null;
+
+  /** The legacy sensitivity word. `null` clears it; omit to leave it as it is. */
+  @ApiPropertyOptional({
+    enum: LEGACY_SENSITIVITIES,
+    enumName: 'LegacySensitivity',
+    nullable: true,
+  })
+  @OptionalOrNull()
+  @IsIn(LEGACY_SENSITIVITIES)
+  legacySensitivity?: LegacySensitivity | null;
+
   /** The membership id of an ACTIVE member who owns the level. */
   @OptionalOrNull()
   @IsUUID()
@@ -275,6 +329,42 @@ export class UpdateClassificationLevelDto {
   @Transform(toBoolean)
   @IsBoolean()
   encryptionRequired?: boolean;
+
+  /** Default false: a level nobody has assessed does not claim that MFA is required at it. */
+  @ApiPropertyOptional({ type: Boolean, default: false })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  mfaRequired?: boolean;
+
+  /** Default false: a level nobody has assessed does not claim that DLP rules are enabled at it. */
+  @ApiPropertyOptional({ type: Boolean, default: false })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  dlpEnabled?: boolean;
+
+  @TrimToNull()
+  @OptionalOrNull()
+  @IsString()
+  @MaxLength(2000)
+  accessRestrictions?: string | null;
+
+  @TrimToNull()
+  @OptionalOrNull()
+  @IsString()
+  @MaxLength(200)
+  storageLocation?: string | null;
+
+  /** The legacy sensitivity word. `null` clears it; omit to leave it as it is. */
+  @ApiPropertyOptional({
+    enum: LEGACY_SENSITIVITIES,
+    enumName: 'LegacySensitivity',
+    nullable: true,
+  })
+  @OptionalOrNull()
+  @IsIn(LEGACY_SENSITIVITIES)
+  legacySensitivity?: LegacySensitivity | null;
 
   @OptionalOrNull()
   @IsUUID()

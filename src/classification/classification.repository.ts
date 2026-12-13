@@ -2,7 +2,11 @@ import { HttpStatus, Injectable } from '@nestjs/common';
 import { AppException, ErrorCode } from '../common/errors/app.exception.js';
 import type { Tx } from '../database/db-client.js';
 import { TenantRepository } from '../database/tenant-repository.js';
-import type { ClassificationTier, DataPosture } from '../domain/registers/records.js';
+import type {
+  ClassificationTier,
+  DataPosture,
+  LegacySensitivity,
+} from '../domain/registers/records.js';
 import { RequestContext } from '../tenancy/request-context.js';
 
 /** A classification level with its owner's name, as the API shows it. */
@@ -19,6 +23,11 @@ export interface LevelRecord {
   /** How long data at this level is kept, in words. */
   retentionPeriod: string | null;
   encryptionRequired: boolean;
+  mfaRequired: boolean;
+  dlpEnabled: boolean;
+  accessRestrictions: string | null;
+  storageLocation: string | null;
+  legacySensitivity: LegacySensitivity | null;
   ownerMembershipId: string | null;
   /** Joined for the display name the list shows (never stored on the row). */
   owner: { user: { fullName: string } } | null;
@@ -39,6 +48,11 @@ export interface LevelFields {
   posture: DataPosture | null;
   retentionPeriod: string | null;
   encryptionRequired: boolean;
+  mfaRequired: boolean;
+  dlpEnabled: boolean;
+  accessRestrictions: string | null;
+  storageLocation: string | null;
+  legacySensitivity: LegacySensitivity | null;
   ownerMembershipId: string | null;
   lastReviewDate: Date | null;
   nextReviewDate: Date | null;
@@ -54,6 +68,11 @@ const SELECT = {
   posture: true,
   retentionPeriod: true,
   encryptionRequired: true,
+  mfaRequired: true,
+  dlpEnabled: true,
+  accessRestrictions: true,
+  storageLocation: true,
+  legacySensitivity: true,
   ownerMembershipId: true,
   lastReviewDate: true,
   nextReviewDate: true,

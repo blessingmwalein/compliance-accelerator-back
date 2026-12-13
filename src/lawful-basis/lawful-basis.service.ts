@@ -22,6 +22,7 @@ import type {
   LawfulBasisRecordDto,
   LawfulBasisRecordPageDto,
   LawfulBasisRecordVersionDto,
+  LawfulBasisSummaryDto,
   ListLawfulBasisQueryDto,
   ReviewLawfulBasisRecordDto,
   UpdateLawfulBasisRecordDto,
@@ -84,6 +85,7 @@ const toDto = (record: BasisRecord, today: string) => {
     processingActivityId: record.processingActivityId,
     processingActivityName: record.processingActivityName,
     justification: record.justification,
+    dataController: record.dataController,
     reviewStatus: record.reviewStatus,
     ownerMembershipId: record.ownerMembershipId,
     ownerName: record.ownerName,
@@ -129,11 +131,44 @@ export class LawfulBasisService {
         ...(query.basis ? { basis: query.basis } : {}),
         ...(query.reviewStatus ? { reviewStatus: query.reviewStatus } : {}),
         ...(query.processingActivityId ? { processingActivityId: query.processingActivityId } : {}),
+        ...(query.unlinked === true ? { unlinked: true } : {}),
       }),
       today: await this.today(tx),
     }));
     const page = toPage(rows, limit);
     return { items: page.items.map((row) => toDto(row, today)), nextCursor: page.nextCursor };
+  }
+
+  /**
+   * The three cards of the register, counted over every live record on the server in the organisation's
+   * zone. "Active" is an APPROVED record (an approval is a person's decision), "review due" is a record whose
+   * approved review day has passed, and a record with no review day is never counted as due: an absent date
+   * is an open question, not a lapse.
+   */
+  summary(): Promise<LawfulBasisSummaryDto> {
+    return this.uow.run(async (tx) => {
+      const today = await this.today(tx);
+      const rows = await this.records.coverageRows(tx);
+      const states = rows.map(
+        (row) =>
+          reviewViewOf(
+            toDateOnly(row.nextReviewDate),
+            toDateOnly(row.lastReviewDate),
+            today,
+            row.reviewLeadDays ?? REVIEW_LEAD_DAYS,
+          ).state,
+      );
+      return {
+        availability: rows.length === 0 ? ('no_records' as const) : ('ok' as const),
+        asOf: today,
+        total: rows.length,
+        active: rows.filter((row) => row.reviewStatus === 'APPROVED').length,
+        reviewDue: states.filter((state) => state === 'overdue').length,
+        activitiesCovered: new Set(
+          rows.flatMap((row) => (row.liveActivityId ? [row.liveActivityId] : [])),
+        ).size,
+      };
+    });
   }
 
   detail(id: string): Promise<LawfulBasisRecordDetailDto> {
@@ -150,6 +185,7 @@ export class LawfulBasisService {
         requirementId: dto.requirementId ?? null,
         processingActivityId: dto.processingActivityId ?? null,
         justification: dto.justification ?? null,
+        dataController: dto.dataController ?? null,
         ownerMembershipId: dto.ownerMembershipId ?? null,
         reviewIntervalDays: dto.reviewIntervalDays ?? null,
         reviewLeadDays: dto.reviewLeadDays ?? null,
@@ -198,6 +234,10 @@ export class LawfulBasisService {
           changes[key] = next;
           audited[key] = { from: current[key], to: next };
         }
+      }
+      if (dto.dataController !== undefined && dto.dataController !== current.dataController) {
+        changes.dataController = dto.dataController;
+        audited.dataController = 'changed';
       }
       if (
         dto.ownerMembershipId !== undefined &&

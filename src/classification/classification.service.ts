@@ -33,6 +33,11 @@ const toDto = (record: LevelRecord): ClassificationLevelDto => ({
   posture: record.posture,
   retentionPeriod: record.retentionPeriod,
   encryptionRequired: record.encryptionRequired,
+  mfaRequired: record.mfaRequired,
+  dlpEnabled: record.dlpEnabled,
+  accessRestrictions: record.accessRestrictions,
+  storageLocation: record.storageLocation,
+  legacySensitivity: record.legacySensitivity,
   ownerMembershipId: record.ownerMembershipId,
   ownerName: record.owner?.user.fullName ?? null,
   lastReviewDate: toDateOnly(record.lastReviewDate),
@@ -143,6 +148,11 @@ export class ClassificationService {
           posture: dto.posture ?? null,
           retentionPeriod: dto.retentionPeriod ?? null,
           encryptionRequired: dto.encryptionRequired === true,
+          mfaRequired: dto.mfaRequired === true,
+          dlpEnabled: dto.dlpEnabled === true,
+          accessRestrictions: dto.accessRestrictions ?? null,
+          storageLocation: dto.storageLocation ?? null,
+          legacySensitivity: dto.legacySensitivity ?? null,
           ownerMembershipId: dto.ownerMembershipId ?? null,
           lastReviewDate: dto.lastReviewDate ? utcDay(dto.lastReviewDate) : null,
           nextReviewDate: dto.nextReviewDate ? utcDay(dto.nextReviewDate) : null,
@@ -189,7 +199,13 @@ export class ClassificationService {
           changes.rank = dto.rank;
           audited.rank = { from: current.rank, to: dto.rank };
         }
-        for (const key of ['description', 'handlingGuidance', 'retentionPeriod'] as const) {
+        for (const key of [
+          'description',
+          'handlingGuidance',
+          'retentionPeriod',
+          'accessRestrictions',
+          'storageLocation',
+        ] as const) {
           const next = dto[key];
           if (next !== undefined && next !== current[key]) {
             changes[key] = next;
@@ -206,14 +222,22 @@ export class ClassificationService {
           audited.posture = { from: current.posture, to: dto.posture ?? null };
         }
         if (
-          dto.encryptionRequired !== undefined &&
-          dto.encryptionRequired !== current.encryptionRequired
+          dto.legacySensitivity !== undefined &&
+          dto.legacySensitivity !== current.legacySensitivity
         ) {
-          changes.encryptionRequired = dto.encryptionRequired;
-          audited.encryptionRequired = {
-            from: current.encryptionRequired,
-            to: dto.encryptionRequired,
+          changes.legacySensitivity = dto.legacySensitivity ?? null;
+          audited.legacySensitivity = {
+            from: current.legacySensitivity,
+            to: dto.legacySensitivity ?? null,
           };
+        }
+        // the stated controls: each is a plain true/false the organisation claims, audited when it flips
+        for (const key of ['encryptionRequired', 'mfaRequired', 'dlpEnabled'] as const) {
+          const next = dto[key];
+          if (next !== undefined && next !== current[key]) {
+            changes[key] = next;
+            audited[key] = { from: current[key], to: next };
+          }
         }
         if (
           dto.ownerMembershipId !== undefined &&

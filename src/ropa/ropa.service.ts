@@ -185,6 +185,13 @@ export class RopaService {
           lastReviewDate: dto.lastReviewDate ? utcDay(dto.lastReviewDate) : null,
           nextReviewDate: dto.nextReviewDate ? utcDay(dto.nextReviewDate) : null,
         };
+        if (dto.lawfulBasis && dto.lawfulBasisRecordId) {
+          throw invalid(
+            'lawfulBasisRecordId',
+            'lawfulBasisChoice',
+            'Either pick a record from the Lawful Basis Register or state a basis, not both.',
+          );
+        }
         this.assertDates(fields);
         await this.assertSubjects(tx, fields);
         await this.assertOwner(tx, fields.ownerMembershipId);
@@ -196,11 +203,17 @@ export class RopaService {
           entityLabel: created.name,
           changes: { status: created.status },
         });
-        // The basis stated while the activity was being recorded is its own DRAFT record, pointing here.
+        // The basis stated while the activity was being recorded is its own DRAFT record, pointing here;
+        // or the person picked one that is already in the register, and that one is attached instead.
         if (dto.lawfulBasis) {
           await this.recordBasis(tx, created, dto.lawfulBasis, dto.purpose ?? null);
+        } else if (dto.lawfulBasisRecordId) {
+          await this.attachBasis(tx, created, dto.lawfulBasisRecordId);
         }
-        const fresh = dto.lawfulBasis ? await this.mustFind(tx, created.id) : created;
+        const fresh =
+          dto.lawfulBasis || dto.lawfulBasisRecordId
+            ? await this.mustFind(tx, created.id)
+            : created;
         return toDto(fresh, await this.today(tx));
       });
     } catch (error) {
@@ -269,7 +282,14 @@ export class RopaService {
           audited[key] = { from: toDateOnly(current[key]), to: next };
         }
       }
-      if (Object.keys(changes).length === 0) return toDto(current, await this.today(tx));
+      // a picked register record is attached in the same transaction as the fields; it does not move the
+      // activity's own version (the link belongs to the basis side), so it is read back afterwards
+      const attached = dto.lawfulBasisRecordId
+        ? await this.attachBasis(tx, current, dto.lawfulBasisRecordId)
+        : false;
+      if (Object.keys(changes).length === 0) {
+        return toDto(attached ? await this.mustFind(tx, id) : current, await this.today(tx));
+      }
 
       this.assertDates({ ...current, ...changes });
       await this.assertSubjects(tx, { ...current, ...changes });
@@ -385,7 +405,25 @@ export class RopaService {
   async linkLawfulBasis(id: string, dto: LinkRopaLawfulBasisDto): Promise<RopaActivityDetailDto> {
     return this.uow.run(async (tx) => {
       const current = await this.mustFind(tx, id);
-      await this.recordBasis(tx, current, dto.basis, dto.purpose ?? null);
+      if (current.archivedAt) throw archivedConflict();
+      if (dto.recordId && (dto.basis || dto.purpose)) {
+        throw invalid(
+          'recordId',
+          'lawfulBasisChoice',
+          'Either attach a record from the Lawful Basis Register or state a new basis, not both.',
+        );
+      }
+      if (dto.recordId) {
+        await this.attachBasis(tx, current, dto.recordId);
+      } else if (dto.basis) {
+        await this.recordBasis(tx, current, dto.basis, dto.purpose ?? null);
+      } else {
+        throw invalid(
+          'basis',
+          'lawfulBasisRequired',
+          'State a basis, or give the id of a record that is already in the Lawful Basis Register.',
+        );
+      }
       return this.detailIn(tx, await this.mustFind(tx, id)); // the new link is in the row it returns
     });
   }
@@ -424,6 +462,7 @@ export class RopaService {
           onTrack: 0,
           notReviewed: 0,
           linkedToLawfulBasis: 0,
+          withoutLawfulBasis: 0,
           linkedToClassification: 0,
           unlinked: 0,
           byBusinessUnit: [],
@@ -495,6 +534,7 @@ export class RopaService {
         notReviewed,
         // the traceability the register is judged on: a line with neither link says what the data is and nothing else
         linkedToLawfulBasis: rows.filter(hasBasis).length,
+        withoutLawfulBasis: rows.filter((row) => !hasBasis(row)).length,
         linkedToClassification: rows.filter(hasClass).length,
         unlinked: rows.filter((row) => !hasBasis(row) && !hasClass(row)).length,
         // largest unit first so a bar chart reads without a client-side sort; an unassigned group is one bar
@@ -558,6 +598,54 @@ export class RopaService {
       changes: { basis, lawfulBasisRecordId: record.id },
     });
     return record;
+  }
+
+  /**
+   * Attaches a record that is ALREADY in the Lawful Basis Register to this activity. One record justifies one
+   * activity, so a record that belongs to another one is refused with the name of that activity; one that is
+   * already attached here is left as it is. Returns whether a link was written.
+   */
+  private async attachBasis(
+    tx: Tx,
+    activity: { id: string; name: string },
+    recordId: string,
+  ): Promise<boolean> {
+    const record = await this.activities.findBasisRecord(tx, recordId);
+    if (!record) {
+      throw invalid(
+        'lawfulBasisRecordId',
+        'unknownLawfulBasisRecord',
+        'The lawful basis record does not exist in this organisation.',
+      );
+    }
+    if (record.archivedAt) {
+      throw invalid(
+        'lawfulBasisRecordId',
+        'lawfulBasisRecordArchived',
+        'That lawful basis record is archived. Restore it or choose another one.',
+      );
+    }
+    if (record.processingActivityId === activity.id) return false;
+    const taken = () =>
+      new AppException(
+        ErrorCode.LawfulBasisAlreadyLinked,
+        HttpStatus.CONFLICT,
+        `That lawful basis record already justifies ${
+          record.processingActivity
+            ? `"${record.processingActivity.name}"`
+            : 'another processing activity'
+        }. A record justifies one activity: detach it there first, or pick another record.`,
+      );
+    if (record.processingActivityId !== null) throw taken();
+    if (!(await this.activities.attachBasisRecord(tx, activity.id, record.id))) throw taken();
+    await this.audit.record(tx, {
+      action: 'ropa_activity.lawful_basis_linked',
+      entityType: 'ropa_activity',
+      entityId: activity.id,
+      entityLabel: activity.name,
+      changes: { basis: record.basis, lawfulBasisRecordId: record.id, existing: true },
+    });
+    return true;
   }
 
   /** Today in the organisation's own zone: a review date never means anything in the server's zone. */

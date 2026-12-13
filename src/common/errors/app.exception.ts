@@ -86,6 +86,8 @@ export const ErrorCode = {
   ClassificationLevelNameTaken: 'CLASSIFICATION_LEVEL_NAME_TAKEN',
   /** Archiving would orphan records that still point at this one (activities, rules, evidence). */
   RecordInUse: 'RECORD_IN_USE',
+  /** The lawful basis record already justifies another processing activity: one record, one activity. */
+  LawfulBasisAlreadyLinked: 'LAWFUL_BASIS_ALREADY_LINKED',
   /**
    * The incident records (Phase 7). A request, a breach or a reminder that has been completed, refused,
    * withdrawn or closed: its chronology stays readable and its evidence stays linked, but no further

@@ -1473,6 +1473,16 @@ enum ClassificationTier {
 /// How exposed the data at a level is, as the organisation states it. The register counts HIGH and CRITICAL
 /// as high exposure; it never infers a posture from the tier.
 enum DataPosture {
+  MINIMAL
+  LOW
+  MEDIUM
+  HIGH
+  CRITICAL
+}
+
+/// The four words the reference app's "Sensitivity Level (Legacy)" select offers. Informational only: nothing is
+/// computed from it and it is never required; the scheme's own order is `ClassificationLevel.rank`.
+enum LegacySensitivity {
   LOW
   MEDIUM
   HIGH
@@ -1502,6 +1512,13 @@ model ClassificationLevel {
   retentionPeriod    String?             @map("retention_period")
   /// A control the organisation states for this level, not a control the platform has verified.
   encryptionRequired Boolean             @default(false) @map("encryption_required")
+  /// Contract 0.19.0: further controls the organisation states for the level, like `encryptionRequired` — stated, never verified.
+  mfaRequired        Boolean             @default(false) @map("mfa_required")
+  dlpEnabled         Boolean             @default(false) @map("dlp_enabled")
+  accessRestrictions String?             @map("access_restrictions")
+  storageLocation    String?             @map("storage_location")
+  /// The reference app's legacy sensitivity word. Null = nobody stated one; never derived from tier or posture.
+  legacySensitivity  LegacySensitivity?  @map("legacy_sensitivity")
   ownerMembershipId  String?             @map("owner_membership_id") @db.Uuid
   lastReviewDate     DateTime?           @map("last_review_date") @db.Date
   nextReviewDate     DateTime?           @map("next_review_date") @db.Date
@@ -1601,6 +1618,8 @@ model LawfulBasisRecord {
   requirementId        String?                 @map("requirement_id") @db.Uuid
   processingActivityId String?                 @map("processing_activity_id") @db.Uuid
   justification        String?
+  /// Contract 0.19.0: who the controller is, in the organisation's words (the reference register's "Data Controller").
+  dataController       String?                 @map("data_controller")
   reviewStatus         LawfulBasisReviewStatus @default(DRAFT) @map("review_status")
   ownerMembershipId    String?                 @map("owner_membership_id") @db.Uuid
   reviewIntervalDays   Int?                    @map("review_interval_days")

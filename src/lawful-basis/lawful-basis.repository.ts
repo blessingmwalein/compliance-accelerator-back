@@ -18,6 +18,7 @@ export interface BasisRecord {
   processingActivityId: string | null;
   processingActivityName: string | null;
   justification: string | null;
+  dataController: string | null;
   reviewStatus: LawfulBasisReviewStatus;
   ownerMembershipId: string | null;
   ownerName: string | null;
@@ -38,6 +39,7 @@ export interface BasisFields {
   requirementId: string | null;
   processingActivityId: string | null;
   justification: string | null;
+  dataController: string | null;
   ownerMembershipId: string | null;
   reviewIntervalDays: number | null;
   reviewLeadDays: number | null;
@@ -53,6 +55,7 @@ const SELECT = {
   requirementId: true,
   processingActivityId: true,
   justification: true,
+  dataController: true,
   reviewStatus: true,
   ownerMembershipId: true,
   reviewIntervalDays: true,
@@ -97,7 +100,19 @@ export interface ListOptions {
   basis?: LawfulBasisKind;
   reviewStatus?: LawfulBasisReviewStatus;
   processingActivityId?: string;
+  /** Only records that justify no activity yet (what a RoPA dialog may still attach). */
+  unlinked?: boolean;
   includeArchived: boolean;
+}
+
+/** What the register's three cards count, read once over every live record. */
+export interface CoverageRow {
+  reviewStatus: LawfulBasisReviewStatus;
+  reviewLeadDays: number | null;
+  lastReviewDate: Date | null;
+  nextReviewDate: Date | null;
+  /** The activity this record justifies when that activity is not archived; null otherwise. */
+  liveActivityId: string | null;
 }
 
 /**
@@ -121,6 +136,7 @@ export class LawfulBasisRepository extends TenantRepository {
         ...(options.processingActivityId
           ? { processingActivityId: options.processingActivityId }
           : {}),
+        ...(options.unlinked ? { processingActivityId: null } : {}),
         ...(options.q
           ? {
               OR: [
@@ -176,6 +192,31 @@ export class LawfulBasisRepository extends TenantRepository {
       select: SELECT,
     });
     return rows.map(toRecord);
+  }
+
+  /** Every live record with only what the three cards count. The counting is the service's job. */
+  async coverageRows(tx: Tx): Promise<CoverageRow[]> {
+    const rows = await tx.lawfulBasisRecord.findMany({
+      where: { organisationId: this.organisationId, archivedAt: null },
+      select: {
+        reviewStatus: true,
+        reviewLeadDays: true,
+        lastReviewDate: true,
+        nextReviewDate: true,
+        processingActivityId: true,
+        processingActivity: { select: { archivedAt: true } },
+      },
+    });
+    return rows.map((row) => ({
+      reviewStatus: row.reviewStatus,
+      reviewLeadDays: row.reviewLeadDays,
+      lastReviewDate: row.lastReviewDate,
+      nextReviewDate: row.nextReviewDate,
+      liveActivityId:
+        row.processingActivity && row.processingActivity.archivedAt === null
+          ? row.processingActivityId
+          : null,
+    }));
   }
 
   // ---- evidence links

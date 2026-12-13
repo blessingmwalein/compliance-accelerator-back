@@ -62,6 +62,9 @@ export class LawfulBasisRecordDto {
   /** Why this is the right basis, in the organisation's own words. Required by an approval. */
   justification!: string | null;
 
+  /** Who the controller is, in the organisation's words (the register's "Data Controller"). Null when nobody wrote it. */
+  dataController!: string | null;
+
   @ApiProperty({ enum: LAWFUL_BASIS_REVIEW_STATUSES, enumName: 'LawfulBasisReviewStatus' })
   reviewStatus!: LawfulBasisReviewStatus;
 
@@ -94,6 +97,23 @@ export class LawfulBasisRecordDetailDto extends LawfulBasisRecordDto {
   evidenceIds!: string[];
 }
 
+/** The register's three cards, counted on the server over every live record. */
+export class LawfulBasisSummaryDto {
+  /** `no_records`: the register is empty, which is not "nothing is due". */
+  @ApiProperty({ enum: ['ok', 'no_records'], enumName: 'MetricAvailability' })
+  availability!: 'ok' | 'no_records';
+  /** Today in the organisation's time zone: the day the counts were decided against. */
+  asOf!: string;
+  /** Live (non-archived) records counted. */
+  total!: number;
+  /** Records whose basis has been APPROVED by a person. */
+  active!: number;
+  /** Records whose approved review day has passed. A record with no review day is not counted: that is an open question. */
+  reviewDue!: number;
+  /** Distinct live processing activities that at least one live record points at. */
+  activitiesCovered!: number;
+}
+
 export class LawfulBasisRecordPageDto {
   items!: LawfulBasisRecordDto[];
   /** Pass as `after` to get the next page; null on the last page. */
@@ -119,6 +139,16 @@ export class ListLawfulBasisQueryDto extends PageQueryDto {
   @IsOptional()
   @IsUUID()
   processingActivityId?: string;
+
+  /**
+   * Only records that justify no processing activity yet. The RoPA dialog lists these as the records it may
+   * still attach; a record already attached to an activity is read with `processingActivityId` instead.
+   */
+  @ApiPropertyOptional({ type: Boolean, default: false })
+  @IsOptional()
+  @Transform(toBoolean)
+  @IsBoolean()
+  unlinked?: boolean;
 
   /** Include archived records (they are hidden by default). */
   @ApiPropertyOptional({ type: Boolean, default: false })
@@ -168,6 +198,13 @@ export class CreateLawfulBasisRecordDto {
   @IsString()
   @MaxLength(JUSTIFICATION_MAX)
   justification?: string | null;
+
+  /** Who the controller is, in the organisation's words. */
+  @TrimToNull()
+  @OptionalOrNull()
+  @IsString()
+  @MaxLength(200)
+  dataController?: string | null;
 
   @OptionalOrNull()
   @IsUUID()
@@ -232,6 +269,13 @@ export class UpdateLawfulBasisRecordDto {
   @IsString()
   @MaxLength(JUSTIFICATION_MAX)
   justification?: string | null;
+
+  /** Who the controller is, in the organisation's words. */
+  @TrimToNull()
+  @OptionalOrNull()
+  @IsString()
+  @MaxLength(200)
+  dataController?: string | null;
 
   @OptionalOrNull()
   @IsUUID()

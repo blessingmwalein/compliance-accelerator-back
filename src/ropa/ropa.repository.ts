@@ -306,13 +306,41 @@ export class RopaRepository extends TenantRepository {
   ): Promise<{
     id: string;
     purpose: string;
+    basis: LawfulBasisKind;
     processingActivityId: string | null;
+    processingActivity: { name: string } | null;
     archivedAt: Date | null;
   } | null> {
     return tx.lawfulBasisRecord.findFirst({
       where: { id, organisationId: this.organisationId },
-      select: { id: true, purpose: true, processingActivityId: true, archivedAt: true },
+      select: {
+        id: true,
+        purpose: true,
+        basis: true,
+        processingActivityId: true,
+        processingActivity: { select: { name: true } },
+        archivedAt: true,
+      },
     });
+  }
+
+  /**
+   * Points an EXISTING, unarchived basis record at this activity. Only a record that justifies nothing yet
+   * can be attached (one record, one activity), so a concurrent attach to another activity loses and gets
+   * `false`. The version moves, as it does on a detach, so a stale lawful-basis screen fails with
+   * `VERSION_CONFLICT` instead of quietly pointing the link elsewhere.
+   */
+  async attachBasisRecord(tx: Tx, activityId: string, recordId: string): Promise<boolean> {
+    const result = await tx.lawfulBasisRecord.updateMany({
+      where: {
+        id: recordId,
+        organisationId: this.organisationId,
+        archivedAt: null,
+        processingActivityId: null,
+      },
+      data: { processingActivityId: activityId, version: { increment: 1 } },
+    });
+    return result.count === 1;
   }
 
   /**

@@ -30,6 +30,8 @@ import {
   RiskHeatmapDto,
   RiskHeatmapQueryDto,
   RiskPageDto,
+  RiskScorePreviewDto,
+  RiskScorePreviewRequestDto,
   RiskSummaryDto,
   UpdateRiskDto,
   WithdrawRiskAcceptanceDto,
@@ -69,6 +71,22 @@ export class RisksController {
   @ApiOkResponse({ type: RiskSummaryDto })
   summary(): Promise<RiskSummaryDto> {
     return this.risks.summary();
+  }
+
+  /**
+   * What a save of these factors would derive, and whether it would be accepted. Stateless: nothing is written
+   * and nothing is audited, so any reader of the register may ask while a form is open.
+   */
+  @Post('score-preview')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('governance.view')
+  @ApiOperation({
+    operationId: 'scoreRiskPreview',
+    summary: 'Preview the score and band of a set of risk factors, without saving',
+  })
+  @ApiOkResponse({ type: RiskScorePreviewDto })
+  scorePreview(@Body() dto: RiskScorePreviewRequestDto): RiskScorePreviewDto {
+    return this.risks.scorePreview(dto);
   }
 
   /** The 5×5 grid on either basis. Closed risks are history, not exposure, so they are not plotted. */

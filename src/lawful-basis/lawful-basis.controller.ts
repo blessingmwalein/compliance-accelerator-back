@@ -26,6 +26,7 @@ import {
   LawfulBasisRecordDto,
   LawfulBasisRecordPageDto,
   LawfulBasisRecordVersionDto,
+  LawfulBasisSummaryDto,
   LinkLawfulBasisEvidenceDto,
   ListLawfulBasisQueryDto,
   ReviewLawfulBasisRecordDto,
@@ -59,6 +60,18 @@ export class LawfulBasisController {
   @ApiOkResponse({ type: LawfulBasisRecordPageDto })
   list(@Query() query: ListLawfulBasisQueryDto): Promise<LawfulBasisRecordPageDto> {
     return this.basis.list(query);
+  }
+
+  /** Declared before `:recordId` so "summary" is never read as a record id. */
+  @Get('summary')
+  @RequirePermission('data.view')
+  @ApiOperation({
+    operationId: 'getLawfulBasisSummary',
+    summary: 'The register cards: active bases, reviews due, activities covered',
+  })
+  @ApiOkResponse({ type: LawfulBasisSummaryDto })
+  summary(): Promise<LawfulBasisSummaryDto> {
+    return this.basis.summary();
   }
 
   @Post()

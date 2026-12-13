@@ -13,11 +13,18 @@ export const CLASSIFICATION_TIERS = ['PUBLIC', 'INTERNAL', 'CONFIDENTIAL', 'REST
 export type ClassificationTier = (typeof CLASSIFICATION_TIERS)[number];
 
 /**
- * How exposed the data at a level is, as the organisation states it. `HIGH` and `CRITICAL` are the two the
- * register counts as high exposure.
+ * How exposed the data at a level is, as the organisation states it. `MINIMAL` is "well protected"; `HIGH` and
+ * `CRITICAL` are the two the register counts as high exposure. None of them is ever inferred from the tier.
  */
-export const DATA_POSTURES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
+export const DATA_POSTURES = ['MINIMAL', 'LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
 export type DataPosture = (typeof DATA_POSTURES)[number];
+
+/**
+ * The reference app's "Sensitivity Level (Legacy)" words. Informational: nothing is derived from it and the
+ * scheme's own order stays `rank`. Null says nobody stated one.
+ */
+export const LEGACY_SENSITIVITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'] as const;
+export type LegacySensitivity = (typeof LEGACY_SENSITIVITIES)[number];
 
 /** A processing activity: drafted, in force, or archived (archive is a status, not a second flag). */
 export const ROPA_STATUSES = ['DRAFT', 'ACTIVE', 'ARCHIVED'] as const;

@@ -17,7 +17,12 @@ import {
   type HeatmapCell,
   type RiskTransition,
 } from '../domain/risk/policy.js';
-import { RISK_STATUSES, type RiskStatus } from '../domain/risk/policy.js';
+import {
+  RISK_CATEGORIES,
+  RISK_STATUSES,
+  type RiskCategory,
+  type RiskStatus,
+} from '../domain/risk/policy.js';
 import { type RiskLevel } from '../domain/scoring/methodologies.js';
 import { REVIEW_LEAD_DAYS, reviewStateOf, toDateOnly, utcDay } from '../domain/registers/review.js';
 import { roleHas, type Permission } from '../permissions/catalogue.js';
@@ -34,6 +39,8 @@ import type {
   RiskDto,
   RiskHeatmapDto,
   RiskPageDto,
+  RiskScorePreviewDto,
+  RiskScorePreviewRequestDto,
   RiskStatusTransitionDto,
   RiskSummaryDto,
   UpdateRiskDto,
@@ -88,6 +95,8 @@ const invalidTransition = (from: RiskStatus, allowed: readonly RiskStatus[]) =>
   );
 const forbidden = (what: string) =>
   new AppException(ErrorCode.Forbidden, HttpStatus.FORBIDDEN, `Only an approver can ${what}.`);
+const RESIDUAL_MESSAGE =
+  'Residual risk is what is left after the controls: state both residual factors, keep each at or below its inherent one, and state the inherent pair first.';
 const invalid = (path: string, code: string, message: string) =>
   new AppException(
     ErrorCode.ValidationFailed,
@@ -158,6 +167,8 @@ export class RisksService {
         ...(query.q ? { q: query.q } : {}),
         ...(query.status ? { status: query.status } : {}),
         ...(query.category ? { category: query.category } : {}),
+        ...(query.level ? { level: query.level } : {}),
+        ...(query.frameworkId ? { frameworkId: query.frameworkId } : {}),
         ...(query.businessUnitId ? { businessUnitId: query.businessUnitId } : {}),
         ...(query.governanceAreaId ? { governanceAreaId: query.governanceAreaId } : {}),
         ...(query.ownerMembershipId ? { ownerMembershipId: query.ownerMembershipId } : {}),
@@ -524,11 +535,48 @@ export class RisksService {
         else reviews[state] += 1;
       }
 
+      // the analytics: the same carried set as the level counts, so a chart and a count never disagree
+      const scored = carried.flatMap((row) =>
+        row.inherentScore === null ? [] : [row.inherentScore],
+      );
+      const byCategory = Object.fromEntries([
+        ...RISK_CATEGORIES.map((category) => [category, 0]),
+        ['NONE', 0],
+      ]) as Record<RiskCategory | 'NONE', number>;
+      const frameworks = new Map<string, { code: string; name: string; count: number }>();
+      let withoutFramework = 0;
+      for (const row of carried) {
+        byCategory[row.category ?? 'NONE'] += 1;
+        if (row.frameworkId === null || row.framework === null) {
+          withoutFramework += 1;
+          continue;
+        }
+        const entry = frameworks.get(row.frameworkId);
+        if (entry) entry.count += 1;
+        else frameworks.set(row.frameworkId, { ...row.framework, count: 1 });
+      }
+      const statusShare = Object.fromEntries(
+        RISK_STATUSES.map((status) => [
+          status,
+          rows.length === 0 ? 0 : Math.round((byStatus[status] / rows.length) * 100),
+        ]),
+      ) as RiskSummaryDto['statusShare'];
+
       const horizon = addDays(today, REVIEW_LEAD_DAYS);
       return {
         availability: rows.length === 0 ? 'no_records' : 'ok',
         asOf: today,
         total: carried.length,
+        averageInherentScore:
+          scored.length === 0
+            ? null
+            : Math.round((scored.reduce((sum, score) => sum + score, 0) / scored.length) * 10) / 10,
+        byCategory,
+        byFramework: [...frameworks.entries()]
+          .map(([frameworkId, entry]) => ({ frameworkId, ...entry }))
+          .sort((left, right) => right.count - left.count || left.code.localeCompare(right.code)),
+        withoutFramework,
+        statusShare,
         byStatus,
         open: carried.filter((row) => OPEN_STATUSES.includes(row.status)).length,
         byResidualLevel: levelCount((row) => row.residualLevel),
@@ -540,6 +588,28 @@ export class RisksService {
         }).length,
       };
     });
+  }
+
+  /**
+   * What a save of these factors would derive and whether it would be accepted, without writing anything:
+   * the form's live banner. It runs the same `derive` and `residualWithinInherent` a create runs.
+   */
+  scorePreview(dto: RiskScorePreviewRequestDto): RiskScorePreviewDto {
+    const inherent = {
+      likelihood: dto.inherentLikelihood ?? null,
+      severity: dto.inherentSeverity ?? null,
+    };
+    const residual = {
+      likelihood: dto.residualLikelihood ?? null,
+      severity: dto.residualSeverity ?? null,
+    };
+    const within = residualWithinInherent(inherent, residual);
+    return {
+      inherent: { ...inherent, ...derive(inherent.likelihood, inherent.severity) },
+      residual: { ...residual, ...derive(residual.likelihood, residual.severity) },
+      residualWithinInherent: within,
+      residualMessage: within ? null : RESIDUAL_MESSAGE,
+    };
   }
 
   /** The five by five grid. A risk with an incomplete pair is counted as unscored, never placed on the grid. */
@@ -691,11 +761,7 @@ export class RisksService {
    */
   private assertFactors(factors: Factors): void {
     if (!residualWithinInherent(factors.inherent, factors.residual)) {
-      throw invalid(
-        'residualLikelihood',
-        'residualAboveInherent',
-        'Residual risk is what is left after the controls: state both residual factors, keep each at or below its inherent one, and state the inherent pair first.',
-      );
+      throw invalid('residualLikelihood', 'residualAboveInherent', RESIDUAL_MESSAGE);
     }
   }
 

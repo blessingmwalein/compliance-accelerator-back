@@ -6406,6 +6406,80 @@
         "x-permission": "governance.view"
       }
     },
+    "/organisations/{organisationId}/risks/score-preview": {
+      "post": {
+        "operationId": "scoreRiskPreview",
+        "parameters": [
+          {
+            "name": "organisationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RiskScorePreviewRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RiskScorePreviewDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller's role does not allow this action.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a member of this organisation, or the risk does not exist.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Preview the score and band of a set of risk factors, without saving",
+        "tags": [
+          "risks"
+        ],
+        "x-access": "permission",
+        "x-permission": "governance.view"
+      }
+    },
     "/organisations/{organisationId}/risks/heatmap": {
       "get": {
         "operationId": "getRiskHeatmap",
@@ -6517,6 +6591,25 @@
             "in": "query",
             "schema": {
               "$ref": "#/components/schemas/RiskCategory"
+            }
+          },
+          {
+            "name": "level",
+            "required": false,
+            "in": "query",
+            "description": "Only risks whose INHERENT band is this one: the Level column the register prints.",
+            "schema": {
+              "$ref": "#/components/schemas/RiskLevel"
+            }
+          },
+          {
+            "name": "frameworkId",
+            "required": false,
+            "in": "query",
+            "description": "Only risks tagged with this framework. A risk with no framework matches none.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
             }
           },
           {
@@ -8849,6 +8942,16 @@
             }
           },
           {
+            "name": "unlinked",
+            "required": false,
+            "in": "query",
+            "description": "Only records that justify no processing activity yet. The RoPA dialog lists these as the records it may\nstill attach; a record already attached to an activity is read with `processingActivityId` instead.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
             "name": "includeArchived",
             "required": false,
             "in": "query",
@@ -9008,6 +9111,70 @@
         ],
         "x-access": "permission",
         "x-permission": "data.create"
+      }
+    },
+    "/organisations/{organisationId}/lawful-basis/summary": {
+      "get": {
+        "operationId": "getLawfulBasisSummary",
+        "parameters": [
+          {
+            "name": "organisationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LawfulBasisSummaryDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller's role does not allow this action.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a member of this organisation, or the lawful basis record does not exist.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The register cards: active bases, reviews due, activities covered",
+        "tags": [
+          "lawful-basis"
+        ],
+        "x-access": "permission",
+        "x-permission": "data.view"
       }
     },
     "/organisations/{organisationId}/lawful-basis/{recordId}": {
@@ -17783,7 +17950,7 @@
   "info": {
     "title": "Fernando Compliance Accelerator API",
     "description": "REST API for the Fernando Compliance Accelerator (FCA) platform. Errors use RFC 9457 problem+json with a stable `code`. Cross-framework mappings and assessments are informative aids and do not constitute legal advice.",
-    "version": "0.18.0",
+    "version": "0.19.0",
     "contact": {}
   },
   "tags": [],
@@ -22820,6 +22987,29 @@
           "version"
         ]
       },
+      "RiskFrameworkCountDto": {
+        "type": "object",
+        "properties": {
+          "frameworkId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "count": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "frameworkId",
+          "code",
+          "name",
+          "count"
+        ]
+      },
       "MetricAvailability": {
         "type": "string",
         "enum": [
@@ -22830,6 +23020,13 @@
       "RiskSummaryDto": {
         "type": "object",
         "properties": {
+          "byFramework": {
+            "description": "Risks per framework (frameworks with no risk are omitted), largest first.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RiskFrameworkCountDto"
+            }
+          },
           "availability": {
             "allOf": [
               {
@@ -22894,9 +23091,33 @@
           "acceptancesExpiring": {
             "type": "number",
             "description": "Risks whose acceptance has an expiry date that has passed, or is about to."
+          },
+          "averageInherentScore": {
+            "type": "number",
+            "nullable": true,
+            "description": "Mean INHERENT score (one decimal) over the risks counted here that have a complete pair. Null when none has: never 0."
+          },
+          "byCategory": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Risks per category; `NONE` holds the risks nobody gave a kind."
+          },
+          "withoutFramework": {
+            "type": "number",
+            "description": "Risks tagged with no framework (the register's \"General\")."
+          },
+          "statusShare": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "number"
+            },
+            "description": "Each status's whole-number share (0–100) of EVERY risk in the register, closed ones included."
           }
         },
         "required": [
+          "byFramework",
           "availability",
           "asOf",
           "total",
@@ -22905,7 +23126,98 @@
           "byResidualLevel",
           "byInherentLevel",
           "reviews",
-          "acceptancesExpiring"
+          "acceptancesExpiring",
+          "averageInherentScore",
+          "byCategory",
+          "withoutFramework",
+          "statusShare"
+        ]
+      },
+      "RiskScorePreviewRequestDto": {
+        "type": "object",
+        "properties": {
+          "inherentLikelihood": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 5
+          },
+          "inherentSeverity": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 5
+          },
+          "residualLikelihood": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 5
+          },
+          "residualSeverity": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 5
+          }
+        }
+      },
+      "RiskScoreDto": {
+        "type": "object",
+        "properties": {
+          "level": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "likelihood": {
+            "type": "number",
+            "nullable": true
+          },
+          "severity": {
+            "type": "number",
+            "nullable": true
+          },
+          "score": {
+            "type": "number",
+            "nullable": true,
+            "description": "likelihood × severity. Null when either factor is missing."
+          }
+        },
+        "required": [
+          "level",
+          "likelihood",
+          "severity",
+          "score"
+        ]
+      },
+      "RiskScorePreviewDto": {
+        "type": "object",
+        "properties": {
+          "inherent": {
+            "$ref": "#/components/schemas/RiskScoreDto"
+          },
+          "residual": {
+            "$ref": "#/components/schemas/RiskScoreDto"
+          },
+          "residualWithinInherent": {
+            "type": "boolean",
+            "description": "False when a save would be refused for the residual pair (above the inherent one, or half stated)."
+          },
+          "residualMessage": {
+            "type": "string",
+            "nullable": true,
+            "description": "The sentence a save would refuse with, when `residualWithinInherent` is false."
+          }
+        },
+        "required": [
+          "inherent",
+          "residual",
+          "residualWithinInherent",
+          "residualMessage"
         ]
       },
       "HeatmapCellDto": {
@@ -23038,38 +23350,6 @@
           "toStatus",
           "by",
           "needsReason"
-        ]
-      },
-      "RiskScoreDto": {
-        "type": "object",
-        "properties": {
-          "level": {
-            "nullable": true,
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/RiskLevel"
-              }
-            ]
-          },
-          "likelihood": {
-            "type": "number",
-            "nullable": true
-          },
-          "severity": {
-            "type": "number",
-            "nullable": true
-          },
-          "score": {
-            "type": "number",
-            "nullable": true,
-            "description": "likelihood × severity. Null when either factor is missing."
-          }
-        },
-        "required": [
-          "level",
-          "likelihood",
-          "severity",
-          "score"
         ]
       },
       "RiskDto": {
@@ -23860,12 +24140,23 @@
       "DataPosture": {
         "type": "string",
         "enum": [
+          "MINIMAL",
           "LOW",
           "MEDIUM",
           "HIGH",
           "CRITICAL"
         ],
         "description": "How exposed data at this level is, as the organisation states it. Never derived from the tier, and\nnever inferred when it is absent."
+      },
+      "LegacySensitivity": {
+        "type": "string",
+        "enum": [
+          "LOW",
+          "MEDIUM",
+          "HIGH",
+          "CRITICAL"
+        ],
+        "description": "The reference app's legacy sensitivity word; informational and never derived. Null when none was stated."
       },
       "ClassificationLevelDto": {
         "type": "object",
@@ -23885,6 +24176,15 @@
             "allOf": [
               {
                 "$ref": "#/components/schemas/DataPosture"
+              }
+            ]
+          },
+          "legacySensitivity": {
+            "nullable": true,
+            "description": "The reference app's legacy sensitivity word; informational and never derived. Null when none was stated.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LegacySensitivity"
               }
             ]
           },
@@ -23928,6 +24228,24 @@
             "type": "boolean",
             "description": "A control stated for this level by the organisation, not one the platform has verified."
           },
+          "mfaRequired": {
+            "type": "boolean",
+            "description": "Multi-factor authentication required at this level. Stated by the organisation, never verified."
+          },
+          "dlpEnabled": {
+            "type": "boolean",
+            "description": "Data-loss-prevention rules enabled at this level. Stated by the organisation, never verified."
+          },
+          "accessRestrictions": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who may reach data at this level, in the organisation's words. Null when nobody wrote it."
+          },
+          "storageLocation": {
+            "type": "string",
+            "nullable": true,
+            "description": "Where data at this level is stored, in the organisation's words. Null when nobody wrote it."
+          },
           "ownerMembershipId": {
             "type": "string",
             "nullable": true,
@@ -23955,6 +24273,7 @@
         "required": [
           "tier",
           "posture",
+          "legacySensitivity",
           "lastReviewDate",
           "nextReviewDate",
           "id",
@@ -23964,6 +24283,10 @@
           "handlingGuidance",
           "retentionPeriod",
           "encryptionRequired",
+          "mfaRequired",
+          "dlpEnabled",
+          "accessRestrictions",
+          "storageLocation",
           "ownerMembershipId",
           "ownerName",
           "archived",
@@ -24063,6 +24386,25 @@
             "description": "Default false: a level nobody has assessed does not claim that encryption is required at it.",
             "default": false
           },
+          "mfaRequired": {
+            "type": "boolean",
+            "description": "Default false: a level nobody has assessed does not claim that MFA is required at it.",
+            "default": false
+          },
+          "dlpEnabled": {
+            "type": "boolean",
+            "description": "Default false: a level nobody has assessed does not claim that DLP rules are enabled at it.",
+            "default": false
+          },
+          "legacySensitivity": {
+            "nullable": true,
+            "description": "The legacy sensitivity word. `null` clears it; omit to leave it as it is.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LegacySensitivity"
+              }
+            ]
+          },
           "name": {
             "type": "string",
             "description": "Unique among the organisation's active levels (case-insensitive).",
@@ -24090,6 +24432,16 @@
             "nullable": true,
             "description": "How long data at this level is kept, in words.",
             "maxLength": 2000
+          },
+          "accessRestrictions": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "storageLocation": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
           },
           "ownerMembershipId": {
             "type": "string",
@@ -24136,6 +24488,25 @@
             "description": "Default false: a level nobody has assessed does not claim that encryption is required at it.",
             "default": false
           },
+          "mfaRequired": {
+            "type": "boolean",
+            "description": "Default false: a level nobody has assessed does not claim that MFA is required at it.",
+            "default": false
+          },
+          "dlpEnabled": {
+            "type": "boolean",
+            "description": "Default false: a level nobody has assessed does not claim that DLP rules are enabled at it.",
+            "default": false
+          },
+          "legacySensitivity": {
+            "nullable": true,
+            "description": "The legacy sensitivity word. `null` clears it; omit to leave it as it is.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/LegacySensitivity"
+              }
+            ]
+          },
           "name": {
             "type": "string",
             "minLength": 1,
@@ -24161,6 +24532,16 @@
             "nullable": true,
             "description": "How long data at this level is kept, in words.",
             "maxLength": 2000
+          },
+          "accessRestrictions": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 2000
+          },
+          "storageLocation": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 200
           },
           "ownerMembershipId": {
             "type": "string",
@@ -24594,6 +24975,10 @@
             "type": "number",
             "description": "Live activities with at least one unarchived lawful basis pointing at them."
           },
+          "withoutLawfulBasis": {
+            "type": "number",
+            "description": "Live activities with no unarchived lawful basis pointing at them (the register's \"Unlinked\")."
+          },
           "linkedToClassification": {
             "type": "number",
             "description": "Live activities someone has given a classification level."
@@ -24622,6 +25007,7 @@
           "onTrack",
           "notReviewed",
           "linkedToLawfulBasis",
+          "withoutLawfulBasis",
           "linkedToClassification",
           "unlinked",
           "needsReviewLimit",
@@ -24646,6 +25032,11 @@
                 "$ref": "#/components/schemas/LawfulBasisKind"
               }
             ]
+          },
+          "lawfulBasisRecordId": {
+            "type": "string",
+            "description": "Or a record that is ALREADY in the Lawful Basis Register: a live record of this organisation that\njustifies no activity yet, attached in the same transaction. Not together with `lawfulBasis`; a record\nthat belongs to another activity is refused with 409 `LAWFUL_BASIS_ALREADY_LINKED`.",
+            "format": "uuid"
           },
           "status": {
             "description": "A new activity starts as `DRAFT`; `ARCHIVED` is only ever set by the archive endpoint.",
@@ -24946,6 +25337,11 @@
       "UpdateRopaActivityDto": {
         "type": "object",
         "properties": {
+          "lawfulBasisRecordId": {
+            "type": "string",
+            "description": "Attach a lawful basis record that is already in the register (see `CreateRopaActivityDto`). Attaching\none that is already attached here changes nothing. Detaching has its own endpoint.",
+            "format": "uuid"
+          },
           "status": {
             "description": "`DRAFT` ↔ `ACTIVE`. Archiving and restoring have their own endpoints.",
             "allOf": [
@@ -25083,21 +25479,24 @@
         "type": "object",
         "properties": {
           "basis": {
+            "description": "The basis to state as a NEW DRAFT record. Give this or `recordId`, never both.",
             "allOf": [
               {
                 "$ref": "#/components/schemas/LawfulBasisKind"
               }
             ]
           },
+          "recordId": {
+            "type": "string",
+            "description": "An existing, unarchived record of the Lawful Basis Register that justifies no activity yet.",
+            "format": "uuid"
+          },
           "purpose": {
             "type": "string",
             "nullable": true,
             "maxLength": 200
           }
-        },
-        "required": [
-          "basis"
-        ]
+        }
       },
       "LawfulBasisRecordDto": {
         "type": "object",
@@ -25175,6 +25574,11 @@
             "nullable": true,
             "description": "Why this is the right basis, in the organisation's own words. Required by an approval."
           },
+          "dataController": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who the controller is, in the organisation's words (the register's \"Data Controller\"). Null when nobody wrote it."
+          },
           "ownerMembershipId": {
             "type": "string",
             "nullable": true
@@ -25223,6 +25627,7 @@
           "processingActivityId",
           "processingActivityName",
           "justification",
+          "dataController",
           "ownerMembershipId",
           "ownerName",
           "reviewIntervalDays",
@@ -25251,6 +25656,47 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "LawfulBasisSummaryDto": {
+        "type": "object",
+        "properties": {
+          "availability": {
+            "description": "`no_records`: the register is empty, which is not \"nothing is due\".",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MetricAvailability"
+              }
+            ]
+          },
+          "asOf": {
+            "type": "string",
+            "description": "Today in the organisation's time zone: the day the counts were decided against."
+          },
+          "total": {
+            "type": "number",
+            "description": "Live (non-archived) records counted."
+          },
+          "active": {
+            "type": "number",
+            "description": "Records whose basis has been APPROVED by a person."
+          },
+          "reviewDue": {
+            "type": "number",
+            "description": "Records whose approved review day has passed. A record with no review day is not counted: that is an open question."
+          },
+          "activitiesCovered": {
+            "type": "number",
+            "description": "Distinct live processing activities that at least one live record points at."
+          }
+        },
+        "required": [
+          "availability",
+          "asOf",
+          "total",
+          "active",
+          "reviewDue",
+          "activitiesCovered"
         ]
       },
       "CreateLawfulBasisRecordDto": {
@@ -25291,6 +25737,12 @@
             "nullable": true,
             "description": "Why this basis is the right one. A new record starts as DRAFT, so it is not required yet.",
             "maxLength": 4000
+          },
+          "dataController": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who the controller is, in the organisation's words.",
+            "maxLength": 200
           },
           "ownerMembershipId": {
             "type": "string",
@@ -25399,6 +25851,11 @@
             "nullable": true,
             "description": "Why this is the right basis, in the organisation's own words. Required by an approval."
           },
+          "dataController": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who the controller is, in the organisation's words (the register's \"Data Controller\"). Null when nobody wrote it."
+          },
           "ownerMembershipId": {
             "type": "string",
             "nullable": true
@@ -25454,6 +25911,7 @@
           "processingActivityId",
           "processingActivityName",
           "justification",
+          "dataController",
           "ownerMembershipId",
           "ownerName",
           "reviewIntervalDays",
@@ -25499,6 +25957,12 @@
             "type": "string",
             "nullable": true,
             "maxLength": 4000
+          },
+          "dataController": {
+            "type": "string",
+            "nullable": true,
+            "description": "Who the controller is, in the organisation's words.",
+            "maxLength": 200
           },
           "ownerMembershipId": {
             "type": "string",

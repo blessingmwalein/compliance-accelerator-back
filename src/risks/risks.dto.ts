@@ -161,6 +161,18 @@ export class ListRisksQueryDto extends PageQueryDto {
   @IsIn(RISK_CATEGORIES)
   category?: RiskCategory;
 
+  /** Only risks whose INHERENT band is this one: the Level column the register prints. */
+  @ApiPropertyOptional({ enum: RISK_LEVELS, enumName: 'RiskLevel' })
+  @IsOptional()
+  @IsIn(RISK_LEVELS)
+  level?: RiskLevel;
+
+  /** Only risks tagged with this framework. A risk with no framework matches none. */
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  frameworkId?: string;
+
   @ApiPropertyOptional({ type: String, format: 'uuid' })
   @IsOptional()
   @IsUUID()
@@ -474,8 +486,39 @@ export class WithdrawRiskAcceptanceDto {
   version!: number;
 }
 
+/** One framework with the risks tagged to it. */
+export class RiskFrameworkCountDto {
+  frameworkId!: string;
+  code!: string;
+  name!: string;
+  count!: number;
+}
+
+/**
+ * The register's analytics: where the exposure sits by kind and by framework, the mean score and each status's
+ * share. Computed over the same risks as `total` (a CLOSED risk is history, so it is left out) except the
+ * status share, which reads every risk because it describes the register itself.
+ */
+export class RiskAnalyticsDto {
+  /** Mean INHERENT score (one decimal) over the risks counted here that have a complete pair. Null when none has: never 0. */
+  averageInherentScore!: number | null;
+
+  /** Risks per category; `NONE` holds the risks nobody gave a kind. */
+  byCategory!: Record<(typeof RISK_CATEGORIES)[number] | 'NONE', number>;
+
+  /** Risks per framework (frameworks with no risk are omitted), largest first. */
+  @ApiProperty({ type: [RiskFrameworkCountDto] })
+  byFramework!: RiskFrameworkCountDto[];
+
+  /** Risks tagged with no framework (the register's "General"). */
+  withoutFramework!: number;
+
+  /** Each status's whole-number share (0–100) of EVERY risk in the register, closed ones included. */
+  statusShare!: Record<RiskStatus, number>;
+}
+
 /** The register's counts, decided on the server in the organisation's own zone. */
-export class RiskSummaryDto {
+export class RiskSummaryDto extends RiskAnalyticsDto {
   @ApiProperty({ enum: ['ok', 'no_records'], enumName: 'MetricAvailability' })
   availability!: 'ok' | 'no_records';
   /** Today in the organisation's time zone: the day the counts were decided against. */
@@ -536,4 +579,47 @@ export class RiskHeatmapDto {
   cells!: HeatmapCellDto[];
   /** Risks on this basis with no complete factor pair: they are in the register but not on the grid. */
   unscored!: number;
+}
+
+/**
+ * The four factors of a risk, as a person is typing them. Everything is optional: the preview answers for
+ * whatever is stated so far, exactly as a save would.
+ */
+export class RiskScorePreviewRequestDto {
+  @OptionalOrNull()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  inherentLikelihood?: number | null;
+
+  @OptionalOrNull()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  inherentSeverity?: number | null;
+
+  @OptionalOrNull()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  residualLikelihood?: number | null;
+
+  @OptionalOrNull()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  residualSeverity?: number | null;
+}
+
+/**
+ * What a save of these factors would derive under `risk_matrix_v1`, without writing anything. Built only
+ * from the functions the saved row uses, so a form and the register can never disagree.
+ */
+export class RiskScorePreviewDto {
+  inherent!: RiskScoreDto;
+  residual!: RiskScoreDto;
+  /** False when a save would be refused for the residual pair (above the inherent one, or half stated). */
+  residualWithinInherent!: boolean;
+  /** The sentence a save would refuse with, when `residualWithinInherent` is false. */
+  residualMessage!: string | null;
 }

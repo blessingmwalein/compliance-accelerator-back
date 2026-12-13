@@ -5,6 +5,32 @@ The HTTP contract is `contracts/openapi.json` (`info.version` = `CONTRACT_VERSIO
 Record every bump here in the same commit that regenerates the document (`npm run openapi:export`).
 The frontend pins a contract version in its own repository (`contract/CONTRACT_VERSION`).
 
+## 0.19.0 - The Risk Register, RoPA, Data Classification and Lawful Basis screens state what the sample's screens show (additive, one migration)
+
+The owner supplied fourteen screenshots of the sample product's Risk Register, RoPA, Data Classification and Lawful Basis pages and asked that creating a processing activity **picks** a lawful basis record and a data classification record that already exist. Redrawing the rebuild's pages asked for fields the registers did not carry and for figures the browser would otherwise have had to count. **Two new operations** (paths 161 → 163) and additive fields; **one migration, `20261213200000_register_screen_fields`**, applied to the dev database on 2026-12-13 with the owner's standing approval to restructure it where the screens need it. One relaxation: `LinkRopaLawfulBasisDto.basis` is no longer required (see below).
+
+| Method | Path | operationId | Access | Notes |
+|---|---|---|---|---|
+| GET | `…/lawful-basis/summary` | `getLawfulBasisSummary` | `data.view` | the register's three cards over every live record: `active` (APPROVED, a person's decision), `reviewDue` (approved review day has passed; a record with no review day is not counted: that is an open question), `activitiesCovered` (distinct live processing activities a live record points at), plus `total`, `availability` (`ok`/`no_records`) and `asOf` |
+| POST | `…/risks/score-preview` | `scoreRiskPreview` | `governance.view` | **Stateless, nothing is written or audited.** Body: the four optional factors (1–5 or null). Answers `inherent` and `residual` (`likelihood`, `severity`, `score`, `level`), `residualWithinInherent` and the sentence a save would refuse with. It runs the same `derive` and `residualWithinInherent` a create runs, so the Add Risk banner and the saved row cannot disagree |
+| GET | `…/lawful-basis` | `listLawfulBasisRecords` | `data.view` | gains `unlinked=true`: only live records that justify no activity yet (what a RoPA dialog may still attach) |
+| GET | `…/risks` | `listRisks` | `governance.view` | gains `level` (the INHERENT band, the Level column the register prints) and `frameworkId` |
+
+| Schema | Change | Notes |
+|---|---|---|
+| `RiskSummaryDto` | gains `averageInherentScore`, `byCategory`, `byFramework[]`, `withoutFramework`, `statusShare` | the Risk Register's fourth card and its Analytics tab. Counted over the same risks as `total` (a CLOSED risk is history), except `statusShare`, the whole-number share of **every** risk. `averageInherentScore` is the mean of the complete inherent pairs to one decimal and `null` when none exists, never 0; `byCategory` carries every category plus `NONE` (nobody gave a kind); `byFramework` omits frameworks with no risk |
+| `ClassificationLevelDto` · create · update | gain `mfaRequired`, `dlpEnabled`, `accessRestrictions` (≤ 2000), `storageLocation` (≤ 200), `legacySensitivity` (`LOW`/`MEDIUM`/`HIGH`/`CRITICAL`, nullable) | the Add Classification dialog's toggles and text. Every control is **stated by the organisation, never verified**; the legacy word is informational and nothing is derived from it. Flips of the three controls and changes of the texts are audited |
+| `DataPosture` | gains `MINIMAL` (before `LOW`) | the screenshot's exposure scale starts at Minimal. Stated, never inferred; `highExposure` still counts only `HIGH` and `CRITICAL` |
+| `LawfulBasisRecordDto` · create · update | gain `dataController` (≤ 200, nullable) | the register's "Data Controller". Audited as "changed" |
+| `CreateRopaActivityDto` · `UpdateRopaActivityDto` | gain `lawfulBasisRecordId` | **attach a record that is already in the Lawful Basis Register** in the same transaction (on create: instead of `lawfulBasis`, not together with it). The record must be live, of this organisation and justify no activity yet; one already attached here is left alone; one that justifies another activity is `409 LAWFUL_BASIS_ALREADY_LINKED` naming that activity (one record, one activity). The link moves the record's `version`, as a detach does |
+| `LinkRopaLawfulBasisDto` | gains `recordId`; `basis` is **no longer required** | give exactly one: `basis` (a new DRAFT record, as before) or `recordId` (attach an existing one). `400 lawfulBasisRequired` / `lawfulBasisChoice` otherwise. Linking to an archived activity is now `409` |
+| `RopaMonitorDto` | gains `withoutLawfulBasis` | live activities no unarchived record points at: the screenshot's "Unlinked" card and amber notice |
+
+Behaviour that is not visible in the schema:
+
+- **A lawful basis is attached to one activity, and a link is only a real link.** The sample matched a record to every activity of the same basis *kind*; the rebuild counts only records that point at the activity.
+- **A classification link is the existing `classificationLevelId`.** The RoPA dialog's "Link to Data Classification record" picks a live level; archived levels stay unchoosable.
+
 ## 0.18.0 - The Priority Matrix and Remediation Tasks screens state what the sample's screens show (additive, one migration)
 
 The owner supplied eight screenshots of the sample product's Eisenhower Priority Matrix and Remediation Tasks pages. Redrawing the rebuild's pages to them asked for figures and fields the browser would otherwise have had to count, filter or invent: the four quadrant counts **for one assessment cycle and one framework** (the matrix counted every item of every cycle, so a subject that sits in two cycles was counted twice), the maturity on each matrix card, the four cards of the Remediation Tasks page counted over every task and not over a page, the days left on a task, the task's gap and completion notes, and the moves a caller may make from a list row (so a status control needs no call per task). **One new operation** (paths 160 → 161) and additive fields; **one migration, `20261213180000_remediation_completion_notes`**, applied to the dev database on 2026-12-13 with the owner's standing approval to restructure it where the screens need it.

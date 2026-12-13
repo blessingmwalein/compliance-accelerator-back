@@ -224,6 +224,8 @@ export class RopaMonitorDto {
 
   /** Live activities with at least one unarchived lawful basis pointing at them. */
   linkedToLawfulBasis!: number;
+  /** Live activities with no unarchived lawful basis pointing at them (the register's "Unlinked"). */
+  withoutLawfulBasis!: number;
   /** Live activities someone has given a classification level. */
   linkedToClassification!: number;
   /** Live activities with neither: the register lists them, but nothing else knows about them. */
@@ -276,6 +278,16 @@ export class CreateRopaActivityDto {
   @IsOptional()
   @IsIn(LAWFUL_BASES)
   lawfulBasis?: LawfulBasisKind;
+
+  /**
+   * Or a record that is ALREADY in the Lawful Basis Register: a live record of this organisation that
+   * justifies no activity yet, attached in the same transaction. Not together with `lawfulBasis`; a record
+   * that belongs to another activity is refused with 409 `LAWFUL_BASIS_ALREADY_LINKED`.
+   */
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  lawfulBasisRecordId?: string;
 
   @TrimToNull()
   @OptionalOrNull()
@@ -444,6 +456,15 @@ export class UpdateRopaActivityDto {
   @IsUUID()
   ownerMembershipId?: string | null;
 
+  /**
+   * Attach a lawful basis record that is already in the register (see `CreateRopaActivityDto`). Attaching
+   * one that is already attached here changes nothing. Detaching has its own endpoint.
+   */
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  lawfulBasisRecordId?: string;
+
   /** `DRAFT` ↔ `ACTIVE`. Archiving and restoring have their own endpoints. */
   @ApiPropertyOptional({ enum: ['DRAFT', 'ACTIVE'], enumName: 'RopaActivityInitialStatus' })
   @IsOptional()
@@ -494,13 +515,22 @@ export class LinkRopaEvidenceDto {
 }
 
 /**
- * Stating a further basis for an activity that is already on the register: a DRAFT record created for this
- * activity. The purpose defaults to what the activity itself says it processes data for.
+ * Stating a further basis for an activity that is already on the register: either a new DRAFT record created
+ * for this activity (the purpose defaults to what the activity itself says it processes data for), or an
+ * existing record of the Lawful Basis Register attached to it.
  */
 export class LinkRopaLawfulBasisDto {
-  @ApiProperty({ enum: LAWFUL_BASES, enumName: 'LawfulBasisKind' })
+  /** The basis to state as a NEW DRAFT record. Give this or `recordId`, never both. */
+  @ApiPropertyOptional({ enum: LAWFUL_BASES, enumName: 'LawfulBasisKind' })
+  @IsOptional()
   @IsIn(LAWFUL_BASES)
-  basis!: LawfulBasisKind;
+  basis?: LawfulBasisKind;
+
+  /** An existing, unarchived record of the Lawful Basis Register that justifies no activity yet. */
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  recordId?: string;
 
   @TrimToNull()
   @OptionalOrNull()
