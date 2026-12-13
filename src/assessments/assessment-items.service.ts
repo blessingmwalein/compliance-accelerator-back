@@ -8,8 +8,15 @@ import { AppException, ErrorCode, type FieldError } from '../common/errors/app.e
 import { pageSizeOf, toPage } from '../common/pagination.js';
 import type { Tx } from '../database/db-client.js';
 import { UnitOfWork } from '../database/unit-of-work.js';
+import {
+  IMPORTANCE_QUESTIONS,
+  QUADRANT_INFO,
+  URGENCY_QUESTIONS,
+  classify,
+  cleanAnswers,
+} from '../domain/prioritisation/eisenhower.js';
 import { scoreItem } from '../domain/scoring/scoring.js';
-import { SCORING_DISCLAIMER } from '../scoring/scoring.service.js';
+import { SCORING_DISCLAIMER, ScoringService } from '../scoring/scoring.service.js';
 import { RequestContext } from '../tenancy/request-context.js';
 import { bandsOf, dateOnlyOf, dateOnlyToValue } from './assessment-snapshot.js';
 import {
@@ -24,8 +31,10 @@ import type {
   AssessmentItemDto,
   AssessmentItemListQueryDto,
   AssessmentItemPageDto,
+  AssessmentItemPreviewDto,
   CreateAssessmentItemDto,
   ItemEvidenceDto,
+  PreviewAssessmentItemDto,
   UpdateAssessmentItemDto,
 } from './assessments.dto.js';
 
@@ -112,6 +121,7 @@ const toItemDto = (item: ItemRecord, evidenceIds: readonly string[]): Assessment
   riskLevel: item.riskLevel,
   rationale: item.rationale,
   findings: item.findings,
+  evidenceUrl: item.evidenceUrl,
   ownerMembershipId: item.ownerMembershipId,
   ownerName: item.ownerName,
   lastReviewDate: dateOnlyOf(item.lastReviewDate),
@@ -140,7 +150,7 @@ const sameRatings = (ratings: Record<RatingKey, number | null>, item: ItemRecord
 
 /** The ratings a PATCH leaves: a missing field keeps its value, `null` means "not assessed" again. */
 function ratingsAfter(
-  sent: CreateAssessmentItemDto | UpdateAssessmentItemDto,
+  sent: Partial<Record<RatingKey, number | null>>,
   keep: Record<RatingKey, number | null>,
 ): Record<RatingKey, number | null> {
   const out = { ...keep };
@@ -181,7 +191,55 @@ export class AssessmentItemsService {
     private readonly templates: AssessmentTemplatesService,
     private readonly audit: AuditService,
     private readonly requestContext: RequestContext,
+    private readonly scoring: ScoringService,
   ) {}
+
+  /**
+   * What the stored item would carry for these ratings and answers, worked out with the same functions that
+   * score a saved item (`scoreItem`, `classify`). Read-only: nothing is written or audited, so the guided
+   * assessment can show live numbers without the browser ever doing the arithmetic.
+   */
+  async preview(dto: PreviewAssessmentItemDto): Promise<AssessmentItemPreviewDto> {
+    const bands = await this.uow.run(async (tx) => {
+      if (dto.assessmentId) {
+        const assessment = await this.assessments.findById(tx, dto.assessmentId);
+        if (!assessment) throw assessmentNotFound();
+        return bandsOf(assessment.exposureBands);
+      }
+      return [...(await this.scoring.bandsInForce(tx))];
+    });
+    const scores = scoreItem(ratingsAfter(dto, UNRATED), bands);
+    const answers = cleanAnswers(dto.answers ?? {});
+    const effective = classify(answers, null);
+    const tickedIn = (questions: readonly { key: string }[]) =>
+      questions.filter((question) => answers[question.key as keyof typeof answers] === true).length;
+    const info = effective.quadrant === null ? null : QUADRANT_INFO[effective.quadrant];
+    return {
+      gap: scores.gap,
+      exposure: scores.exposure,
+      riskLevel: scores.riskLevel,
+      riskLabel: bands.find((band) => band.key === scores.riskLevel)?.label ?? null,
+      bands: bands.map((band) => ({ ...band })),
+      urgent: effective.urgent,
+      important: effective.important,
+      urgentCount: tickedIn(URGENCY_QUESTIONS),
+      urgentTotal: URGENCY_QUESTIONS.length,
+      importantCount: tickedIn(IMPORTANCE_QUESTIONS),
+      importantTotal: IMPORTANCE_QUESTIONS.length,
+      quadrant:
+        effective.quadrant === null || info === null
+          ? null
+          : {
+              key: effective.quadrant,
+              label: info.label,
+              criteria: info.criteria,
+              description: info.description,
+              recommendedAction: info.recommendedAction,
+              suggestedOwner: info.suggestedOwner,
+            },
+      disclaimer: SCORING_DISCLAIMER,
+    };
+  }
 
   async list(
     assessmentId: string,
@@ -239,6 +297,7 @@ export class AssessmentItemsService {
         riskLevel: derived.riskLevel,
         rationale: dto.rationale ?? null,
         findings: dto.findings ?? null,
+        evidenceUrl: dto.evidenceUrl ?? null,
         ownerMembershipId: dto.ownerMembershipId ?? null,
         lastReviewDate: dateOnlyToValue(dto.lastReviewDate),
         nextReviewDate: dateOnlyToValue(dto.nextReviewDate),
@@ -300,7 +359,7 @@ export class AssessmentItemsService {
       const rescored = !sameRatings(ratings, current);
       if (rescored) Object.assign(changes, ratings, derived);
 
-      for (const field of ['rationale', 'findings'] as const) {
+      for (const field of ['rationale', 'findings', 'evidenceUrl'] as const) {
         if (dto[field] !== undefined && dto[field] !== current[field]) changes[field] = dto[field];
       }
       if (
@@ -457,6 +516,7 @@ export class AssessmentItemsService {
             riskLevel: null,
             rationale: null,
             findings: null,
+            evidenceUrl: null,
             ownerMembershipId: null,
             lastReviewDate: null,
             nextReviewDate: null,

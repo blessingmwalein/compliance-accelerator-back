@@ -6,7 +6,7 @@ import { AppException, ErrorCode, type FieldError } from '../common/errors/app.e
 import { pageSizeOf, toPage } from '../common/pagination.js';
 import type { Tx } from '../database/db-client.js';
 import { UnitOfWork } from '../database/unit-of-work.js';
-import { scoreItem, summarise } from '../domain/scoring/scoring.js';
+import { scoreItem, summarise, summariseByFramework } from '../domain/scoring/scoring.js';
 import { SCORING_DISCLAIMER, ScoringService } from '../scoring/scoring.service.js';
 import { RequestContext } from '../tenancy/request-context.js';
 import { AssessmentItemsRepository } from './assessment-items.repository.js';
@@ -354,6 +354,7 @@ export class AssessmentsService {
           riskLevel: derived.riskLevel,
           rationale: item.rationale,
           findings: item.findings,
+          evidenceUrl: item.evidenceUrl,
           ownerMembershipId: item.ownerMembershipId,
           lastReviewDate: item.lastReviewDate,
           nextReviewDate: item.nextReviewDate,
@@ -415,6 +416,21 @@ export class AssessmentsService {
         ...(filters.frameworkId ? { frameworkId: filters.frameworkId } : {}),
       });
       const summary = summarise(rows);
+      const rollups = summariseByFramework(rows);
+      const names = new Map(
+        (
+          await this.items.frameworkNames(
+            tx,
+            rollups.map((rollup) => rollup.frameworkId),
+          )
+        ).map((framework) => [framework.id, framework]),
+      );
+      const byFramework = rollups
+        .flatMap((rollup) => {
+          const framework = names.get(rollup.frameworkId);
+          return framework ? [{ ...rollup, code: framework.code, name: framework.name }] : [];
+        })
+        .sort((a, b) => a.code.localeCompare(b.code));
       return {
         assessmentId: current.id,
         status: current.status,
@@ -425,6 +441,8 @@ export class AssessmentsService {
         highOrCritical: summary.highOrCritical,
         byRiskLevel: summary.byRiskLevel,
         notRated: summary.notRated,
+        byFramework,
+        withoutFramework: rows.filter((row) => row.frameworkId === null).length,
         disclaimer: SCORING_DISCLAIMER,
       };
     });

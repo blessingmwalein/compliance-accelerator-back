@@ -26,6 +26,8 @@ import {
   GeneratedRemediationTasksDto,
   GenerateRemediationTasksDto,
   ListRemediationTasksQueryDto,
+  RemediationCandidatesDto,
+  RemediationCandidatesQueryDto,
   RemediationTaskDetailDto,
   RemediationTaskEventDto,
   RemediationTaskPageDto,
@@ -61,6 +63,23 @@ export class RemediationController {
   @ApiOkResponse({ type: RemediationTaskPageDto })
   list(@Query() query: ListRemediationTasksQueryDto): Promise<RemediationTaskPageDto> {
     return this.remediation.list(query);
+  }
+
+  /**
+   * The gaps of one assessment as the Generate dialog lists them, with the priority and deadline the policy
+   * would give each. Declared before `:taskId` so the word is not read as an id.
+   */
+  @Get('candidates')
+  @RequirePermission('governance.view')
+  @ApiOperation({
+    operationId: 'listRemediationCandidates',
+    summary:
+      'The gaps of an assessment that could become tasks, with proposed priority and deadline',
+  })
+  @ApiOkResponse({ type: RemediationCandidatesDto })
+  @ApiProblemResponse(HttpStatus.BAD_REQUEST, 'Validation failed.')
+  candidates(@Query() query: RemediationCandidatesQueryDto): Promise<RemediationCandidatesDto> {
+    return this.remediation.candidates(query.assessmentId);
   }
 
   /** A task raised by hand. Without a `dueDate` the task simply has no deadline. */

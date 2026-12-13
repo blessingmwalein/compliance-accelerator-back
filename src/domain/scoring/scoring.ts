@@ -81,6 +81,53 @@ export const mean = (values: readonly number[]): number | null =>
     ? null
     : Math.round((values.reduce((sum, value) => sum + value, 0) / values.length) * 100) / 100;
 
+export interface FrameworkRollupInput {
+  frameworkId: string | null;
+  currentMaturity: number | null;
+  targetMaturity: number | null;
+}
+
+export interface FrameworkRollup {
+  frameworkId: string;
+  /** Items of the set that name this framework. */
+  itemCount: number;
+  /** Mean current maturity of the items that are rated, with how many were. */
+  currentAverage: Measured;
+  /** Mean target maturity of the items that have one. */
+  targetAverage: Measured;
+}
+
+/**
+ * Current against target maturity per framework (the "Maturity by Framework" chart). An item that names no
+ * framework belongs to none of them and is left out here (the caller counts it); a framework whose items are
+ * all unrated reports null, never zero.
+ */
+export function summariseByFramework(items: readonly FrameworkRollupInput[]): FrameworkRollup[] {
+  const groups = new Map<string, FrameworkRollupInput[]>();
+  for (const item of items) {
+    if (item.frameworkId === null) continue;
+    groups.set(item.frameworkId, [...(groups.get(item.frameworkId) ?? []), item]);
+  }
+  return [...groups].map(([frameworkId, members]) => {
+    const current = members.flatMap((item) =>
+      item.currentMaturity === null ? [] : [item.currentMaturity],
+    );
+    const target = members.flatMap((item) =>
+      item.targetMaturity === null ? [] : [item.targetMaturity],
+    );
+    return {
+      frameworkId,
+      itemCount: members.length,
+      currentAverage: {
+        value: mean(current),
+        assessed: current.length,
+        applicable: members.length,
+      },
+      targetAverage: { value: mean(target), assessed: target.length, applicable: members.length },
+    };
+  });
+}
+
 /**
  * Roll-up of a set of items. Unassessed items are DROPPED from every average and counted in `applicable`
  * only: an empty set is "not assessed" (null), never zero, and every value carries its coverage.

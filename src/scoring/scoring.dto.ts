@@ -63,18 +63,30 @@ export class PlanWindowDto {
 export class ScaleLevelDto {
   value!: number;
   label!: string;
+  /** One line on what the level means (reference wording, not a standard). */
+  description!: string;
 }
 
 export class QuestionDto {
   key!: string;
   text!: string;
+  /** Why a Yes matters; shown under the question once it is ticked. */
+  rationale!: string;
 }
 
 export class QuadrantInfoDto {
   key!: string;
   label!: string;
+  /** The two flags as a heading, for example `Urgent + Important`. */
+  criteria!: string;
   purpose!: string;
+  /** The quadrant as a full statement, criteria first. */
+  description!: string;
   defaultScheduling!: string;
+  /** What to do with an area in this quadrant. */
+  recommendedAction!: string;
+  /** Who it suits (a role, not a person). */
+  suggestedOwner!: string;
 }
 
 export class ExposureMethodologyDto {

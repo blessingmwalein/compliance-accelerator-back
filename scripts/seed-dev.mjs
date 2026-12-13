@@ -15,6 +15,7 @@ import net from 'node:net';
 import { hash } from '@node-rs/argon2';
 import pg from 'pg';
 import { seedMappingSheets } from './seed-dev-mapping-sheets.mjs';
+import { seedGovernanceDraft } from './seed-dev-governance-draft.mjs';
 import { seedDemoRecords } from './seed-dev-records.mjs';
 
 // same network settings as the app (see src/common/http/network.ts)
@@ -315,6 +316,19 @@ try {
   } catch (error) {
     await client.query('ROLLBACK TO SAVEPOINT demo_sheets');
     recordsNote += `\nMapping table rows were NOT seeded (${error instanceof Error ? error.message : String(error)}); everything else was.`;
+  }
+
+  // the Governance Assessment page of the demo company: one draft cycle with the reference screenshots' three rows.
+  // It needs the mapping rows above (their areas), so it runs after them
+  await client.query('SAVEPOINT demo_governance');
+  try {
+    await seedGovernanceDraft(client, { id, organisationId: ORGANISATION.id });
+    await client.query('RELEASE SAVEPOINT demo_governance');
+    recordsNote +=
+      '\nGovernance Assessment: one draft cycle with 3 areas and 1 existing task (see scripts/seed-dev-governance-draft.mjs).';
+  } catch (error) {
+    await client.query('ROLLBACK TO SAVEPOINT demo_governance');
+    recordsNote += `\nThe Governance Assessment draft was NOT seeded (${error instanceof Error ? error.message : String(error)}); everything else was.`;
   }
 
   let attached = '';

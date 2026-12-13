@@ -96,7 +96,40 @@ export const LIKELIHOOD_LABELS: Readonly<Record<number, string>> = {
   2: 'Unlikely',
   3: 'Possible',
   4: 'Likely',
-  5: 'Almost certain',
+  5: 'Almost Certain',
+};
+
+/**
+ * One line on what each level means, shown beside the label in the guided assessment. Reference wording (the
+ * owner's product), not a standard: the number is what is stored.
+ */
+export const MATURITY_DESCRIPTIONS: Readonly<Record<number, string>> = {
+  1: 'Ad-hoc, reactive processes',
+  2: 'Basic processes documented',
+  3: 'Standardized and documented',
+  4: 'Measured and controlled',
+  5: 'Continuously improving',
+};
+export const SENSITIVITY_DESCRIPTIONS: Readonly<Record<number, string>> = {
+  1: 'No restrictions, freely available',
+  2: 'Internal use only, low harm if leaked',
+  3: 'Business sensitive, moderate harm',
+  4: 'Highly sensitive personal/financial data',
+  5: 'Special category / biometric / health data',
+};
+export const SEVERITY_DESCRIPTIONS: Readonly<Record<number, string>> = {
+  1: 'Negligible impact, no regulatory exposure',
+  2: 'Small disruption, minor regulatory concern',
+  3: 'Operational disruption, potential fines',
+  4: 'Significant financial/reputational damage',
+  5: 'Severe fines, criminal liability, business loss',
+};
+export const LIKELIHOOD_DESCRIPTIONS: Readonly<Record<number, string>> = {
+  1: 'May occur only in exceptional circumstances',
+  2: 'Could occur but not expected',
+  3: 'Might occur at some point',
+  4: 'Will probably occur in most circumstances',
+  5: 'Expected to occur regularly',
 };
 
 /** The maturity methodology: current and target on the 1 to 5 scale, gap in LEVELS (never a percentage). */

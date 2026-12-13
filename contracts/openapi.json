@@ -14562,6 +14562,90 @@
         "x-permission": "governance.create"
       }
     },
+    "/organisations/{organisationId}/assessment-items/preview": {
+      "post": {
+        "operationId": "previewAssessmentItem",
+        "parameters": [
+          {
+            "name": "organisationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewAssessmentItemDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AssessmentItemPreviewDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "`VALIDATION_FAILED`: a rating outside 1 to 5.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The caller's role does not allow this action.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a member of this organisation, or no such assessment or item.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Work out the gap, exposure, band and quadrant of ratings that are not saved yet",
+        "tags": [
+          "assessment-items"
+        ],
+        "x-access": "permission",
+        "x-permission": "governance.view"
+      }
+    },
     "/organisations/{organisationId}/assessments/{assessmentId}/items/from-template": {
       "post": {
         "operationId": "applyAssessmentTemplate",
@@ -15900,6 +15984,89 @@
         ],
         "x-access": "permission",
         "x-permission": "governance.create"
+      }
+    },
+    "/organisations/{organisationId}/remediation-tasks/candidates": {
+      "get": {
+        "operationId": "listRemediationCandidates",
+        "parameters": [
+          {
+            "name": "assessmentId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "organisationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationCandidatesDto"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Validation failed.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This caller may not change this task.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a member of this organisation, or the remediation task does not exist.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "The gaps of an assessment that could become tasks, with proposed priority and deadline",
+        "tags": [
+          "remediation"
+        ],
+        "x-access": "permission",
+        "x-permission": "governance.view"
       }
     },
     "/organisations/{organisationId}/remediation-tasks/generate": {
@@ -17512,7 +17679,7 @@
   "info": {
     "title": "Fernando Compliance Accelerator API",
     "description": "REST API for the Fernando Compliance Accelerator (FCA) platform. Errors use RFC 9457 problem+json with a stable `code`. Cross-framework mappings and assessments are informative aids and do not constitute legal advice.",
-    "version": "0.16.0",
+    "version": "0.17.0",
     "contact": {}
   },
   "tags": [],
@@ -20031,11 +20198,16 @@
           },
           "label": {
             "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "description": "One line on what the level means (reference wording, not a standard)."
           }
         },
         "required": [
           "value",
-          "label"
+          "label",
+          "description"
         ]
       },
       "DueDaysDto": {
@@ -20096,11 +20268,16 @@
           },
           "text": {
             "type": "string"
+          },
+          "rationale": {
+            "type": "string",
+            "description": "Why a Yes matters; shown under the question once it is ticked."
           }
         },
         "required": [
           "key",
-          "text"
+          "text",
+          "rationale"
         ]
       },
       "QuadrantInfoDto": {
@@ -20112,18 +20289,38 @@
           "label": {
             "type": "string"
           },
+          "criteria": {
+            "type": "string",
+            "description": "The two flags as a heading, for example `Urgent + Important`."
+          },
           "purpose": {
             "type": "string"
           },
+          "description": {
+            "type": "string",
+            "description": "The quadrant as a full statement, criteria first."
+          },
           "defaultScheduling": {
             "type": "string"
+          },
+          "recommendedAction": {
+            "type": "string",
+            "description": "What to do with an area in this quadrant."
+          },
+          "suggestedOwner": {
+            "type": "string",
+            "description": "Who it suits (a role, not a person)."
           }
         },
         "required": [
           "key",
           "label",
+          "criteria",
           "purpose",
-          "defaultScheduling"
+          "description",
+          "defaultScheduling",
+          "recommendedAction",
+          "suggestedOwner"
         ]
       },
       "ScoringDto": {
@@ -28033,6 +28230,44 @@
           "revisesAssessmentId"
         ]
       },
+      "FrameworkMaturityDto": {
+        "type": "object",
+        "properties": {
+          "frameworkId": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "description": "For example `GDPR`."
+          },
+          "name": {
+            "type": "string"
+          },
+          "itemCount": {
+            "type": "number",
+            "description": "Items of this view that name the framework."
+          },
+          "currentAverage": {
+            "description": "Mean current maturity of the rated ones; `value` is null when none is rated (never 0).",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MeasuredDto"
+              }
+            ]
+          },
+          "targetAverage": {
+            "$ref": "#/components/schemas/MeasuredDto"
+          }
+        },
+        "required": [
+          "frameworkId",
+          "code",
+          "name",
+          "itemCount",
+          "currentAverage",
+          "targetAverage"
+        ]
+      },
       "AssessmentSummaryDto": {
         "type": "object",
         "properties": {
@@ -28042,6 +28277,13 @@
                 "$ref": "#/components/schemas/AssessmentStatus"
               }
             ]
+          },
+          "byFramework": {
+            "description": "Current against target per framework, by code; only items that name a framework are in it.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FrameworkMaturityDto"
+            }
           },
           "assessmentId": {
             "type": "string"
@@ -28077,6 +28319,10 @@
             "type": "number",
             "description": "Items with no exposure rating yet."
           },
+          "withoutFramework": {
+            "type": "number",
+            "description": "Items of this view that name no framework, so no framework above counts them."
+          },
           "disclaimer": {
             "type": "string",
             "description": "Scores are informative aids, not legal advice."
@@ -28084,6 +28330,7 @@
         },
         "required": [
           "status",
+          "byFramework",
           "assessmentId",
           "itemCount",
           "averageMaturity",
@@ -28092,6 +28339,7 @@
           "highOrCritical",
           "byRiskLevel",
           "notRated",
+          "withoutFramework",
           "disclaimer"
         ]
       },
@@ -28195,6 +28443,11 @@
             "type": "string",
             "nullable": true
           },
+          "evidenceUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "A link to where the evidence lives (http/https), or null. Files attached to the item are `evidenceIds`."
+          },
           "ownerMembershipId": {
             "type": "string",
             "nullable": true
@@ -28244,6 +28497,7 @@
           "riskLevel",
           "rationale",
           "findings",
+          "evidenceUrl",
           "ownerMembershipId",
           "ownerName",
           "lastReviewDate",
@@ -28322,6 +28576,12 @@
             "minimum": 1,
             "maximum": 5
           },
+          "evidenceUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "A link to the evidence repository or document: a web address starting with http:// or https://.",
+            "maxLength": 2000
+          },
           "ownerMembershipId": {
             "type": "string",
             "nullable": true,
@@ -28349,6 +28609,187 @@
             "maxLength": 4000
           }
         }
+      },
+      "PreviewAssessmentItemDto": {
+        "type": "object",
+        "properties": {
+          "assessmentId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Score against this cycle's frozen bands; omit to use the bands in force today.",
+            "format": "uuid"
+          },
+          "currentMaturity": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 5
+          },
+          "targetMaturity": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 5
+          },
+          "sensitivity": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 5
+          },
+          "severity": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 5
+          },
+          "likelihood": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 1,
+            "maximum": 5
+          },
+          "answers": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "boolean",
+              "nullable": true
+            },
+            "nullable": true,
+            "description": "The criticality answers by question key: `true` ticked (Yes), `false` unticked (No). Unknown keys are ignored."
+          }
+        }
+      },
+      "PriorityQuadrant": {
+        "type": "string",
+        "enum": [
+          "DO_NOW",
+          "PLAN",
+          "DELEGATE",
+          "ELIMINATE"
+        ]
+      },
+      "PreviewQuadrantDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PriorityQuadrant"
+              }
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "criteria": {
+            "type": "string",
+            "description": "The two flags as a heading, for example `Urgent + Important`."
+          },
+          "description": {
+            "type": "string"
+          },
+          "recommendedAction": {
+            "type": "string"
+          },
+          "suggestedOwner": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "key",
+          "label",
+          "criteria",
+          "description",
+          "recommendedAction",
+          "suggestedOwner"
+        ]
+      },
+      "AssessmentItemPreviewDto": {
+        "type": "object",
+        "properties": {
+          "riskLevel": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "bands": {
+            "description": "The bands the score was read against (the cycle's, or today's policy).",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BandSnapshotDto"
+            }
+          },
+          "urgent": {
+            "type": "boolean",
+            "nullable": true,
+            "description": "True when any urgency answer is Yes; false when all are No; null otherwise."
+          },
+          "important": {
+            "type": "boolean",
+            "nullable": true
+          },
+          "quadrant": {
+            "nullable": true,
+            "description": "Null until both flags are known.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PreviewQuadrantDto"
+              }
+            ]
+          },
+          "gap": {
+            "type": "number",
+            "nullable": true,
+            "description": "Target minus current (never below 0); null unless both are rated."
+          },
+          "exposure": {
+            "type": "number",
+            "nullable": true,
+            "description": "Sensitivity × severity × likelihood; null unless all three are rated."
+          },
+          "riskLabel": {
+            "type": "string",
+            "nullable": true,
+            "description": "The band's name under the bands used, for example `High`."
+          },
+          "urgentCount": {
+            "type": "number",
+            "description": "How many urgency / importance questions are ticked, and how many there are."
+          },
+          "urgentTotal": {
+            "type": "number"
+          },
+          "importantCount": {
+            "type": "number"
+          },
+          "importantTotal": {
+            "type": "number"
+          },
+          "disclaimer": {
+            "type": "string",
+            "description": "Scores are informative aids, not legal advice."
+          }
+        },
+        "required": [
+          "riskLevel",
+          "bands",
+          "urgent",
+          "important",
+          "quadrant",
+          "gap",
+          "exposure",
+          "riskLabel",
+          "urgentCount",
+          "urgentTotal",
+          "importantCount",
+          "importantTotal",
+          "disclaimer"
+        ]
       },
       "ApplyTemplateDto": {
         "type": "object",
@@ -28449,6 +28890,12 @@
             "minimum": 1,
             "maximum": 5
           },
+          "evidenceUrl": {
+            "type": "string",
+            "nullable": true,
+            "description": "A link to the evidence repository or document: a web address starting with http:// or https://.",
+            "maxLength": 2000
+          },
           "ownerMembershipId": {
             "type": "string",
             "nullable": true,
@@ -28514,15 +28961,6 @@
           "itemId"
         ]
       },
-      "PriorityQuadrant": {
-        "type": "string",
-        "enum": [
-          "DO_NOW",
-          "PLAN",
-          "DELEGATE",
-          "ELIMINATE"
-        ]
-      },
       "PriorityQuadrantItemDto": {
         "type": "object",
         "properties": {
@@ -28559,12 +28997,28 @@
           "label": {
             "type": "string"
           },
+          "criteria": {
+            "type": "string",
+            "description": "The two flags as a heading, for example `Urgent + Important`."
+          },
           "purpose": {
             "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "description": "The quadrant as a full statement, criteria first."
           },
           "defaultScheduling": {
             "type": "string",
             "description": "The scheduling suggestion of the quadrant, as the ruleset words it."
+          },
+          "recommendedAction": {
+            "type": "string",
+            "description": "What to do with an item in this quadrant."
+          },
+          "suggestedOwner": {
+            "type": "string",
+            "description": "Who it suits (a role, not a person)."
           },
           "count": {
             "type": "number",
@@ -28579,8 +29033,12 @@
           "quadrant",
           "sampleItems",
           "label",
+          "criteria",
           "purpose",
+          "description",
           "defaultScheduling",
+          "recommendedAction",
+          "suggestedOwner",
           "count",
           "sampleItemsLimit"
         ]
@@ -28611,12 +29069,17 @@
           "text": {
             "type": "string",
             "description": "The question as the ruleset words it. Never reworded by a client: saved answers must stay readable."
+          },
+          "rationale": {
+            "type": "string",
+            "description": "Why a Yes matters, for a client that shows a hint under a ticked question."
           }
         },
         "required": [
           "group",
           "key",
-          "text"
+          "text",
+          "rationale"
         ]
       },
       "PriorityAnswerOptionDto": {
@@ -29083,6 +29546,10 @@
             "type": "string",
             "description": "The question as the ruleset words it. Never reworded by a client: saved answers must stay readable."
           },
+          "rationale": {
+            "type": "string",
+            "description": "Why a Yes matters, for a client that shows a hint under a ticked question."
+          },
           "value": {
             "type": "boolean",
             "nullable": true,
@@ -29093,6 +29560,7 @@
           "group",
           "key",
           "text",
+          "rationale",
           "value"
         ]
       },
@@ -29652,6 +30120,127 @@
           "nextCursor"
         ]
       },
+      "RemediationCandidateDto": {
+        "type": "object",
+        "properties": {
+          "riskLevel": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
+          "proposedPriority": {
+            "nullable": true,
+            "description": "From the risk level; null when the finding has none, so no priority can be derived.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskPriority"
+              }
+            ]
+          },
+          "proposedDueDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "The day the policy gives that priority, in the organisation's calendar; null without a priority.",
+            "format": "date"
+          },
+          "assessmentItemId": {
+            "type": "string"
+          },
+          "governanceAreaName": {
+            "type": "string",
+            "nullable": true
+          },
+          "requirementRef": {
+            "type": "string",
+            "nullable": true
+          },
+          "businessUnitName": {
+            "type": "string",
+            "nullable": true
+          },
+          "frameworkCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "For example `GDPR`."
+          },
+          "currentMaturity": {
+            "type": "number",
+            "nullable": true
+          },
+          "targetMaturity": {
+            "type": "number",
+            "nullable": true
+          },
+          "gap": {
+            "type": "number",
+            "description": "Maturity levels short of target; always above zero here."
+          },
+          "exposure": {
+            "type": "number",
+            "nullable": true
+          },
+          "ownerMembershipId": {
+            "type": "string",
+            "nullable": true,
+            "description": "The item's own owner: the default assignee."
+          },
+          "ownerName": {
+            "type": "string",
+            "nullable": true
+          },
+          "taskExists": {
+            "type": "boolean",
+            "description": "True when the subject already has an active task, so a second one would not be made."
+          }
+        },
+        "required": [
+          "riskLevel",
+          "proposedPriority",
+          "proposedDueDate",
+          "assessmentItemId",
+          "governanceAreaName",
+          "requirementRef",
+          "businessUnitName",
+          "frameworkCode",
+          "currentMaturity",
+          "targetMaturity",
+          "gap",
+          "exposure",
+          "ownerMembershipId",
+          "ownerName",
+          "taskExists"
+        ]
+      },
+      "RemediationCandidatesDto": {
+        "type": "object",
+        "properties": {
+          "assessmentId": {
+            "type": "string"
+          },
+          "assessmentTitle": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": "string",
+            "description": "Today in the organisation's time zone: the day the proposed deadlines count from."
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RemediationCandidateDto"
+            }
+          }
+        },
+        "required": [
+          "assessmentId",
+          "assessmentTitle",
+          "asOf",
+          "items"
+        ]
+      },
       "CreateRemediationTaskDto": {
         "type": "object",
         "properties": {
@@ -30038,12 +30627,44 @@
           "version"
         ]
       },
+      "GenerateTaskSelectionDto": {
+        "type": "object",
+        "properties": {
+          "assessmentItemId": {
+            "type": "string",
+            "description": "A gap item of the assessment (an item with a gap above zero).",
+            "format": "uuid"
+          },
+          "assigneeMembershipId": {
+            "type": "string",
+            "nullable": true,
+            "description": "An ACTIVE member of this organisation. Omit or send null for \"nobody assigned yet\".",
+            "format": "uuid"
+          },
+          "dueDate": {
+            "type": "string",
+            "nullable": true,
+            "description": "A calendar day. Omit for the day the policy gives this priority; send null for \"no deadline\"."
+          }
+        },
+        "required": [
+          "assessmentItemId"
+        ]
+      },
       "GenerateRemediationTasksDto": {
         "type": "object",
         "properties": {
+          "items": {
+            "description": "The gaps to raise tasks for, each with its own owner and deadline. Omit it and every gap that qualifies\nis raised, with the policy's deadline and nobody assigned (the original behaviour).",
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/GenerateTaskSelectionDto"
+            }
+          },
           "assessmentId": {
             "type": "string",
-            "description": "An assessment of this organisation; every item with a gap is considered.",
+            "description": "An assessment of this organisation.",
             "format": "uuid"
           }
         },

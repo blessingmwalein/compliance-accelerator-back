@@ -5,6 +5,29 @@ The HTTP contract is `contracts/openapi.json` (`info.version` = `CONTRACT_VERSIO
 Record every bump here in the same commit that regenerates the document (`npm run openapi:export`).
 The frontend pins a contract version in its own repository (`contract/CONTRACT_VERSION`).
 
+## 0.17.0 - The Governance Assessment stepper and its dialogs state what the sample's screens show (additive, one migration)
+
+The owner supplied fourteen screenshots of the sample product's Governance Assessment page, and redrawing the rebuild's page and its Add Assessment stepper to them asked for things the browser would otherwise have had to work out or invent: the live quadrant and the gap / exposure / risk level while a person is still filling the form in, the sample's own question and quadrant wording, the one-line meaning of each scale level, a Current-against-Target roll-up per framework, an evidence link, and a Generate Remediation Tasks dialog that lets a person choose gaps, owners and deadlines. **Two new operations** (paths 158 → 160) and additive fields; **one migration, `20261213120000_assessment_item_evidence_url`**, which is not applied until the owner applies it. One *value* changes: the Eisenhower quadrant label `Do now` becomes `Do Now`.
+
+| Method | Path | operationId | Access | Notes |
+|---|---|---|---|---|
+| POST | `…/assessment-items/preview` | `previewAssessmentItem` | `governance.view` | **Stateless, nothing is written or audited.** Body: optional `assessmentId` (score against that cycle's frozen bands, else today's policy), optional ratings (`currentMaturity`, `targetMaturity`, `sensitivity`, `severity`, `likelihood`, 1–5 or null) and optional `answers` (question key → boolean). Answers `gap`, `exposure`, `riskLevel`, `riskLabel`, the `bands` used, `urgent`, `important`, the counts of ticked questions, and the `quadrant` with its guidance. It runs the same `scoreItem` and `classify` as a saved item, so the stepper and the table cannot disagree |
+| GET | `…/remediation-tasks/candidates?assessmentId=` | `listRemediationCandidates` | `governance.view` | the gaps of one assessment as the Generate dialog lists them: area, framework, risk level, gap, ratings, exposure, the **proposed priority and due date** (from the policy's due days and the organisation's calendar day), the item's owner as default assignee, and `taskExists` |
+| POST | `…/remediation-tasks/generate` | `generateRemediationTasks` | `governance.create` | gains the optional `items`: `{ assessmentItemId, assigneeMembershipId?, dueDate? }[]`. Omitted = every qualifying gap, the 0.6.0 behaviour. Present = only those gaps (each must be a gap item of the assessment, `400` otherwise), each with the owner and deadline the person gave it; an omitted `dueDate` takes the policy's day, a `null` one means no deadline |
+
+| Schema | Change | Notes |
+|---|---|---|
+| `AssessmentItemDto` · `CreateAssessmentItemDto` | gain `evidenceUrl` (≤ 2000, `http(s)://`, nullable) | a link to where the evidence lives; files still attach through `evidenceIds`. A database CHECK repeats the shape, and the existing item trigger freezes it with the row once the cycle leaves Draft |
+| `AssessmentSummaryDto` | gains `byFramework[]` (`FrameworkMaturityDto`: `frameworkId`, `code`, `name`, `itemCount`, `currentAverage`, `targetAverage` as `MeasuredDto`) and `withoutFramework` | the "Maturity by Framework" chart; honours the same business-unit and framework filters; an item that names no framework is counted in `withoutFramework`, never plotted; an unrated framework reports a null mean, not 0 |
+| `ScaleLevelDto` | gains `description` | one line on what each maturity, sensitivity, severity and likelihood level means. The likelihood label `Almost certain` is now `Almost Certain` |
+| `QuestionDto` · `PriorityQuestionDto` | gain `rationale`; the question `text` is reworded | the hint shown under a ticked question. The **keys and the ruleset version (1) are unchanged**, so a saved answer keeps its meaning. The hint on `third_party_access` names no statutes (the sample's named four; no framework list is hard-coded) |
+| `QuadrantInfoDto` · `PriorityQuadrantDto` | gain `criteria`, `description`, `recommendedAction`, `suggestedOwner`; `label` `Do now` → `Do Now` | the guidance beside the quadrant. `suggestedOwner` is a role, never a person |
+
+Behaviour that is not visible in the schema:
+
+- **The preview is not a second implementation.** It calls the pure functions a write uses, so a score previewed and a score stored can only differ if the bands moved between the two requests.
+- **An unticked box is a No only because the person confirmed the whole questionnaire.** The preview treats a missing key as unanswered (no quadrant); the stepper sends all ten keys, and saves all ten, when the person confirms the priority. An item that never went through the questionnaire still reads "not placed".
+
 ## 0.16.0 - The dashboard states the figures the sample's screenshot shows (additive)
 
 The owner supplied the sample product's Executive Dashboard screenshot, and redrawing the rebuild's dashboard to it asked for four figures the browser would otherwise have had to work out: the headline maturity as a percentage, the same percentage on each framework ring, the "N areas assessed" line, and a "high-risk" list that really is only High and above. Per the ui-design rule that a sample number computed in the browser becomes an endpoint field here, this bump adds them. **No new operation, no migration, no new permission key**; every schema change is an additive field and the paths stay at 158.

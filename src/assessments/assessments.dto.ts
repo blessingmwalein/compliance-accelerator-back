@@ -3,8 +3,10 @@ import { Transform } from 'class-transformer';
 import {
   IsIn,
   IsInt,
+  IsObject,
   IsOptional,
   IsString,
+  IsUUID,
   Matches,
   Max,
   MaxLength,
@@ -12,6 +14,7 @@ import {
   MinLength,
 } from 'class-validator';
 import { PageQueryDto } from '../common/pagination.js';
+import { QUADRANTS } from '../domain/prioritisation/eisenhower.js';
 import { RISK_LEVELS } from '../domain/scoring/methodologies.js';
 import { OptionalOrNull, TrimText, TrimToNull } from '../common/validators/nullable.js';
 
@@ -20,6 +23,9 @@ export type AssessmentStatusValue = (typeof ASSESSMENT_STATUSES)[number];
 
 const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_ONLY_MESSAGE = 'Use a calendar date in the form YYYY-MM-DD';
+/** The same shape the `assessment_items_evidence_url_check` constraint enforces. */
+const HTTP_URL = /^https?:\/\/\S+$/;
+const HTTP_URL_MESSAGE = 'Use a web address starting with http:// or https://';
 
 export class BandSnapshotDto {
   @ApiProperty({ enum: RISK_LEVELS, enumName: 'RiskLevel' })
@@ -203,6 +209,19 @@ export class MeasuredDto {
   applicable!: number;
 }
 
+/** Current against target maturity for the items of one framework (the "Maturity by Framework" chart). */
+export class FrameworkMaturityDto {
+  frameworkId!: string;
+  /** For example `GDPR`. */
+  code!: string;
+  name!: string;
+  /** Items of this view that name the framework. */
+  itemCount!: number;
+  /** Mean current maturity of the rated ones; `value` is null when none is rated (never 0). */
+  currentAverage!: MeasuredDto;
+  targetAverage!: MeasuredDto;
+}
+
 /** The roll-up of an assessment's items (AC-GOV-03), with the same filters the table offers. */
 export class AssessmentSummaryDto {
   assessmentId!: string;
@@ -218,6 +237,11 @@ export class AssessmentSummaryDto {
   byRiskLevel!: Record<(typeof RISK_LEVELS)[number], number>;
   /** Items with no exposure rating yet. */
   notRated!: number;
+  /** Current against target per framework, by code; only items that name a framework are in it. */
+  @ApiProperty({ type: [FrameworkMaturityDto] })
+  byFramework!: FrameworkMaturityDto[];
+  /** Items of this view that name no framework, so no framework above counts them. */
+  withoutFramework!: number;
   /** Scores are informative aids, not legal advice. */
   disclaimer!: string;
 }
@@ -263,6 +287,8 @@ export class AssessmentItemDto {
   riskLevel!: (typeof RISK_LEVELS)[number] | null;
   rationale!: string | null;
   findings!: string | null;
+  /** A link to where the evidence lives (http/https), or null. Files attached to the item are `evidenceIds`. */
+  evidenceUrl!: string | null;
   ownerMembershipId!: string | null;
   ownerName!: string | null;
   /** Date-only (`YYYY-MM-DD`), evaluated in the organisation's timezone. */
@@ -374,6 +400,15 @@ export class CreateAssessmentItemDto {
   @MaxLength(4000)
   findings?: string | null;
 
+  /** A link to the evidence repository or document: a web address starting with http:// or https://. */
+  @ApiPropertyOptional({ type: String, maxLength: 2000, nullable: true })
+  @TrimToNull()
+  @OptionalOrNull()
+  @IsString()
+  @MaxLength(2000)
+  @Matches(HTTP_URL, { message: HTTP_URL_MESSAGE })
+  evidenceUrl?: string | null;
+
   /** The member accountable for this subject: an ACTIVE membership of this organisation. */
   @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
   @IsOptional()
@@ -400,6 +435,108 @@ export class UpdateAssessmentItemDto extends CreateAssessmentItemDto {
   @IsInt()
   @Min(1)
   version!: number;
+}
+
+/**
+ * What the guided assessment asks while a person is still filling it in: the ratings and the criticality
+ * answers typed so far. Nothing is saved. Every field is optional; what is missing stays missing.
+ */
+export class PreviewAssessmentItemDto {
+  /** Score against this cycle's frozen bands; omit to use the bands in force today. */
+  @ApiPropertyOptional({ type: String, format: 'uuid', nullable: true })
+  @OptionalOrNull()
+  @IsUUID()
+  assessmentId?: string | null;
+
+  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 5, nullable: true })
+  @OptionalOrNull()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  currentMaturity?: number | null;
+
+  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 5, nullable: true })
+  @OptionalOrNull()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  targetMaturity?: number | null;
+
+  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 5, nullable: true })
+  @OptionalOrNull()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  sensitivity?: number | null;
+
+  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 5, nullable: true })
+  @OptionalOrNull()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  severity?: number | null;
+
+  @ApiPropertyOptional({ type: Number, minimum: 1, maximum: 5, nullable: true })
+  @OptionalOrNull()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  likelihood?: number | null;
+
+  /** The criticality answers by question key: `true` ticked (Yes), `false` unticked (No). Unknown keys are ignored. */
+  @ApiPropertyOptional({
+    type: 'object',
+    additionalProperties: { type: 'boolean', nullable: true },
+    nullable: true,
+  })
+  @OptionalOrNull()
+  @IsObject()
+  answers?: Record<string, boolean | null> | null;
+}
+
+/** One quadrant with the guidance the screen shows beside it. */
+export class PreviewQuadrantDto {
+  @ApiProperty({ enum: QUADRANTS, enumName: 'PriorityQuadrant' })
+  key!: (typeof QUADRANTS)[number];
+  label!: string;
+  /** The two flags as a heading, for example `Urgent + Important`. */
+  criteria!: string;
+  description!: string;
+  recommendedAction!: string;
+  suggestedOwner!: string;
+}
+
+/**
+ * The numbers the server would store for those ratings and answers, worked out by the same code that scores a
+ * saved item. A value is null when its inputs are missing: never zero, never a default.
+ */
+export class AssessmentItemPreviewDto {
+  /** Target minus current (never below 0); null unless both are rated. */
+  gap!: number | null;
+  /** Sensitivity × severity × likelihood; null unless all three are rated. */
+  exposure!: number | null;
+  @ApiProperty({ enum: RISK_LEVELS, enumName: 'RiskLevel', nullable: true })
+  riskLevel!: (typeof RISK_LEVELS)[number] | null;
+  /** The band's name under the bands used, for example `High`. */
+  riskLabel!: string | null;
+  /** The bands the score was read against (the cycle's, or today's policy). */
+  @ApiProperty({ type: [BandSnapshotDto] })
+  bands!: BandSnapshotDto[];
+  /** True when any urgency answer is Yes; false when all are No; null otherwise. */
+  @ApiProperty({ type: Boolean, nullable: true })
+  urgent!: boolean | null;
+  @ApiProperty({ type: Boolean, nullable: true })
+  important!: boolean | null;
+  /** How many urgency / importance questions are ticked, and how many there are. */
+  urgentCount!: number;
+  urgentTotal!: number;
+  importantCount!: number;
+  importantTotal!: number;
+  /** Null until both flags are known. */
+  @ApiProperty({ type: PreviewQuadrantDto, nullable: true })
+  quadrant!: PreviewQuadrantDto | null;
+  /** Scores are informative aids, not legal advice. */
+  disclaimer!: string;
 }
 
 /** `POST …/assessments/:assessmentId/items/from-template` (AC-GOV-01). */

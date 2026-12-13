@@ -124,8 +124,11 @@ export interface GapItemRecord {
   currentMaturity: number | null;
   targetMaturity: number | null;
   gap: number | null;
+  exposure: number | null;
   riskLevel: RiskLevel | null;
   findings: string | null;
+  ownerMembershipId: string | null;
+  ownerName: string | null;
   governanceAreaName: string | null;
   requirementRef: string | null;
   requirementTitle: string | null;
@@ -217,8 +220,11 @@ const ITEM_SELECT = {
   currentMaturity: true,
   targetMaturity: true,
   gap: true,
+  exposure: true,
   riskLevel: true,
   findings: true,
+  ownerMembershipId: true,
+  owner: { select: { user: { select: { fullName: true } } } },
   governanceArea: { select: { name: true } },
   requirement: { select: { ref: true, title: true } },
   businessUnit: { select: { name: true } },
@@ -227,12 +233,14 @@ const ITEM_SELECT = {
 
 type ItemRow = Omit<
   GapItemRecord,
+  | 'ownerName'
   | 'governanceAreaName'
   | 'requirementRef'
   | 'requirementTitle'
   | 'businessUnitName'
   | 'frameworkCode'
 > & {
+  owner: { user: { fullName: string } } | null;
   governanceArea: { name: string } | null;
   requirement: { ref: string; title: string } | null;
   businessUnit: { name: string } | null;
@@ -240,6 +248,7 @@ type ItemRow = Omit<
 };
 
 const toGapItem = ({
+  owner,
   governanceArea,
   requirement,
   businessUnit,
@@ -247,6 +256,7 @@ const toGapItem = ({
   ...row
 }: ItemRow): GapItemRecord => ({
   ...row,
+  ownerName: owner?.user.fullName ?? null,
   governanceAreaName: governanceArea?.name ?? null,
   requirementRef: requirement?.ref ?? null,
   requirementTitle: requirement?.title ?? null,

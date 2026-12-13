@@ -28,9 +28,11 @@ import {
   AssessmentItemDto,
   AssessmentItemListQueryDto,
   AssessmentItemPageDto,
+  AssessmentItemPreviewDto,
   CreateAssessmentItemDto,
   ItemEvidenceDto,
   LinkEvidenceDto,
+  PreviewAssessmentItemDto,
   UpdateAssessmentItemDto,
 } from './assessments.dto.js';
 
@@ -83,6 +85,23 @@ export class AssessmentItemsController {
     @Body() dto: CreateAssessmentItemDto,
   ): Promise<AssessmentItemDto> {
     return this.items.create(assessmentId, dto);
+  }
+
+  /**
+   * The guided assessment's live numbers: the gap, exposure, band and quadrant these inputs would get.
+   * Stateless: nothing is saved, so it needs only the right to read governance.
+   */
+  @Post('assessment-items/preview')
+  @HttpCode(HttpStatus.OK)
+  @RequirePermission('governance.view')
+  @ApiOperation({
+    operationId: 'previewAssessmentItem',
+    summary: 'Work out the gap, exposure, band and quadrant of ratings that are not saved yet',
+  })
+  @ApiOkResponse({ type: AssessmentItemPreviewDto })
+  @ApiProblemResponse(HttpStatus.BAD_REQUEST, '`VALIDATION_FAILED`: a rating outside 1 to 5.')
+  preview(@Body() dto: PreviewAssessmentItemDto): Promise<AssessmentItemPreviewDto> {
+    return this.items.preview(dto);
   }
 
   /** Fills a draft with the template's subjects, every one of them still unassessed (AC-GOV-01). */

@@ -108,7 +108,7 @@ const ANSWER_OPTIONS: { value: boolean | null; label: string }[] = [
 
 /** The questions come from the ruleset; a client never receives a re-worded or invented question. */
 const questionsOf = (
-  questions: readonly { key: QuestionKey; text: string }[],
+  questions: readonly { key: QuestionKey; text: string; rationale: string }[],
   group: PriorityGroupValue,
 ): PriorityQuestionDto[] => questions.map((question) => ({ ...question, group }));
 
@@ -247,8 +247,12 @@ export class PrioritiesService {
       quadrants: QUADRANTS.map((quadrant) => ({
         quadrant,
         label: QUADRANT_INFO[quadrant].label,
+        criteria: QUADRANT_INFO[quadrant].criteria,
         purpose: QUADRANT_INFO[quadrant].purpose,
+        description: QUADRANT_INFO[quadrant].description,
         defaultScheduling: QUADRANT_INFO[quadrant].defaultScheduling,
+        recommendedAction: QUADRANT_INFO[quadrant].recommendedAction,
+        suggestedOwner: QUADRANT_INFO[quadrant].suggestedOwner,
         count: scan.counts.get(quadrant) ?? 0,
         // an id the item scan offered but the item read did not return is gone, so it is not named
         sampleItems: (scan.named.get(quadrant) ?? []).flatMap((id) => {
@@ -462,7 +466,7 @@ export class PrioritiesService {
     const answers = answersOf(state);
     const effective = effectiveOf(state);
     const answerOf = (
-      questions: readonly { key: QuestionKey; text: string }[],
+      questions: readonly { key: QuestionKey; text: string; rationale: string }[],
       group: PriorityGroupValue,
     ) =>
       questions.map((question): PriorityAnswerDto => ({

@@ -51,6 +51,8 @@ export class PriorityQuestionDto {
   key!: string;
   /** The question as the ruleset words it. Never reworded by a client: saved answers must stay readable. */
   text!: string;
+  /** Why a Yes matters, for a client that shows a hint under a ticked question. */
+  rationale!: string;
   /** URGENCY decides `urgent`, IMPORTANCE decides `important`. */
   @ApiProperty({ enum: PRIORITY_GROUPS, enumName: 'PriorityQuestionGroup' })
   group!: PriorityGroupValue;
@@ -110,9 +112,17 @@ export class PriorityQuadrantDto {
   @ApiProperty({ enum: PRIORITY_QUADRANTS, enumName: 'PriorityQuadrant' })
   quadrant!: QuadrantValue;
   label!: string;
+  /** The two flags as a heading, for example `Urgent + Important`. */
+  criteria!: string;
   purpose!: string;
+  /** The quadrant as a full statement, criteria first. */
+  description!: string;
   /** The scheduling suggestion of the quadrant, as the ruleset words it. */
   defaultScheduling!: string;
+  /** What to do with an item in this quadrant. */
+  recommendedAction!: string;
+  /** Who it suits (a role, not a person). */
+  suggestedOwner!: string;
   /** Items whose derived quadrant is this one (counts from the saved answers, never a stored label). */
   count!: number;
   /**

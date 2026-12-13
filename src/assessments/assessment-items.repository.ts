@@ -27,6 +27,7 @@ export interface ItemRecord {
   riskLevel: RiskLevel | null;
   rationale: string | null;
   findings: string | null;
+  evidenceUrl: string | null;
   ownerMembershipId: string | null;
   ownerName: string | null;
   lastReviewDate: Date | null;
@@ -60,6 +61,7 @@ export interface ItemCreateFields extends ItemSubject, ItemRatings {
   riskLevel: RiskLevel | null;
   rationale: string | null;
   findings: string | null;
+  evidenceUrl: string | null;
   ownerMembershipId: string | null;
   lastReviewDate: Date | null;
   nextReviewDate: Date | null;
@@ -69,7 +71,9 @@ export type ItemChanges = Partial<Omit<ItemCreateFields, 'assessmentId' | 'id'>>
 
 /** The six numbers a summary is rolled up from. */
 export interface ItemMetrics {
+  frameworkId: string | null;
   currentMaturity: number | null;
+  targetMaturity: number | null;
   gap: number | null;
   exposure: number | null;
   riskLevel: RiskLevel | null;
@@ -92,6 +96,7 @@ const SELECT = {
   riskLevel: true,
   rationale: true,
   findings: true,
+  evidenceUrl: true,
   ownerMembershipId: true,
   lastReviewDate: true,
   nextReviewDate: true,
@@ -134,6 +139,7 @@ const toRecord = (row: Row): ItemRecord => ({
   riskLevel: row.riskLevel,
   rationale: row.rationale,
   findings: row.findings,
+  evidenceUrl: row.evidenceUrl,
   ownerMembershipId: row.ownerMembershipId,
   ownerName: row.owner?.user.fullName ?? null,
   lastReviewDate: row.lastReviewDate,
@@ -223,7 +229,26 @@ export class AssessmentItemsRepository extends TenantRepository {
         ...(options.businessUnitId ? { businessUnitId: options.businessUnitId } : {}),
         ...(options.frameworkId ? { frameworkId: options.frameworkId } : {}),
       },
-      select: { currentMaturity: true, gap: true, exposure: true, riskLevel: true },
+      select: {
+        frameworkId: true,
+        currentMaturity: true,
+        targetMaturity: true,
+        gap: true,
+        exposure: true,
+        riskLevel: true,
+      },
+    });
+  }
+
+  /** Code and name of catalogue frameworks (global reference data), for a roll-up that names them. */
+  frameworkNames(
+    tx: Tx,
+    ids: readonly string[],
+  ): Promise<{ id: string; code: string; name: string }[]> {
+    if (ids.length === 0) return Promise.resolve([]);
+    return tx.framework.findMany({
+      where: { id: { in: [...ids] } },
+      select: { id: true, code: true, name: true },
     });
   }
 

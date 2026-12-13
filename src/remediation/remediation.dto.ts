@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsDateString,
   IsIn,
@@ -12,6 +14,7 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import { PageQueryDto } from '../common/pagination.js';
 import { OptionalOrNull, TrimText, TrimToNull } from '../common/validators/nullable.js';
@@ -361,11 +364,85 @@ export class CommentRemediationTaskDto {
   body!: string;
 }
 
+/** One gap the person chose in the Generate dialog, with the owner and deadline they gave it. */
+export class GenerateTaskSelectionDto {
+  /** A gap item of the assessment (an item with a gap above zero). */
+  @IsUUID()
+  assessmentItemId!: string;
+
+  /** An ACTIVE member of this organisation. Omit or send null for "nobody assigned yet". */
+  @OptionalOrNull()
+  @IsUUID()
+  assigneeMembershipId?: string | null;
+
+  /** A calendar day. Omit for the day the policy gives this priority; send null for "no deadline". */
+  @TrimToNull()
+  @OptionalOrNull()
+  @Matches(DATE_ONLY, { message: DATE_ONLY_MESSAGE })
+  @IsDateString()
+  dueDate?: string | null;
+}
+
 /** Generate Remediation Tasks: the gaps of ONE assessment become tasks. */
 export class GenerateRemediationTasksDto {
-  /** An assessment of this organisation; every item with a gap is considered. */
+  /** An assessment of this organisation. */
   @IsUUID()
   assessmentId!: string;
+
+  /**
+   * The gaps to raise tasks for, each with its own owner and deadline. Omit it and every gap that qualifies
+   * is raised, with the policy's deadline and nobody assigned (the original behaviour).
+   */
+  @ApiPropertyOptional({ type: [GenerateTaskSelectionDto] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(500)
+  @ValidateNested({ each: true })
+  @Type(() => GenerateTaskSelectionDto)
+  items?: GenerateTaskSelectionDto[];
+}
+
+/** The assessment whose gaps the Generate dialog lists. */
+export class RemediationCandidatesQueryDto {
+  @ApiProperty({ type: String, format: 'uuid' })
+  @IsUUID()
+  assessmentId!: string;
+}
+
+/** One gap the Generate dialog offers, with the priority and deadline the policy would give it. */
+export class RemediationCandidateDto {
+  assessmentItemId!: string;
+  governanceAreaName!: string | null;
+  requirementRef!: string | null;
+  businessUnitName!: string | null;
+  /** For example `GDPR`. */
+  frameworkCode!: string | null;
+  currentMaturity!: number | null;
+  targetMaturity!: number | null;
+  /** Maturity levels short of target; always above zero here. */
+  gap!: number;
+  exposure!: number | null;
+  @ApiProperty({ enum: RISK_LEVELS, enumName: 'RiskLevel', nullable: true })
+  riskLevel!: RiskLevel | null;
+  /** From the risk level; null when the finding has none, so no priority can be derived. */
+  @ApiProperty({ enum: TASK_PRIORITIES, enumName: 'TaskPriority', nullable: true })
+  proposedPriority!: TaskPriority | null;
+  /** The day the policy gives that priority, in the organisation's calendar; null without a priority. */
+  @ApiProperty({ type: String, format: 'date', nullable: true })
+  proposedDueDate!: string | null;
+  /** The item's own owner: the default assignee. */
+  ownerMembershipId!: string | null;
+  ownerName!: string | null;
+  /** True when the subject already has an active task, so a second one would not be made. */
+  taskExists!: boolean;
+}
+
+export class RemediationCandidatesDto {
+  assessmentId!: string;
+  assessmentTitle!: string;
+  /** Today in the organisation's time zone: the day the proposed deadlines count from. */
+  asOf!: string;
+  items!: RemediationCandidateDto[];
 }
 
 /** Why one gap did not become a task. */

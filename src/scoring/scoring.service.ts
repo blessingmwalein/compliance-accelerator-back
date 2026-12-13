@@ -21,9 +21,13 @@ import {
 import type { Band } from '../domain/scoring/methodologies.js';
 import {
   EXPOSURE_V1,
+  LIKELIHOOD_DESCRIPTIONS,
   LIKELIHOOD_LABELS,
+  MATURITY_DESCRIPTIONS,
   MATURITY_LABELS,
+  SENSITIVITY_DESCRIPTIONS,
   SENSITIVITY_LABELS,
+  SEVERITY_DESCRIPTIONS,
   SEVERITY_LABELS,
   attainableExposureValues,
 } from '../domain/scoring/methodologies.js';
@@ -43,8 +47,15 @@ export const SCORING_DISCLAIMER =
 /** Days until a new remediation task is due, by priority. */
 export type DueDays = Readonly<Record<TaskPriority, number>>;
 
-const labelsOf = (labels: Readonly<Record<number, string>>) =>
-  Object.entries(labels).map(([value, label]) => ({ value: Number(value), label }));
+const labelsOf = (
+  labels: Readonly<Record<number, string>>,
+  descriptions: Readonly<Record<number, string>>,
+) =>
+  Object.entries(labels).map(([value, label]) => ({
+    value: Number(value),
+    label,
+    description: descriptions[Number(value)] ?? '',
+  }));
 
 /** The thresholds a stored policy JSON holds, or null when absent or unusable ("the reference defaults"). */
 function readThresholds(raw: unknown): BandThresholds | null {
@@ -185,10 +196,10 @@ export class ScoringService {
         customised: policy.customisedBands,
         attainableValues: attainableExposureValues(),
       },
-      maturityLevels: labelsOf(MATURITY_LABELS),
-      sensitivityLevels: labelsOf(SENSITIVITY_LABELS),
-      severityLevels: labelsOf(SEVERITY_LABELS),
-      likelihoodLevels: labelsOf(LIKELIHOOD_LABELS),
+      maturityLevels: labelsOf(MATURITY_LABELS, MATURITY_DESCRIPTIONS),
+      sensitivityLevels: labelsOf(SENSITIVITY_LABELS, SENSITIVITY_DESCRIPTIONS),
+      severityLevels: labelsOf(SEVERITY_LABELS, SEVERITY_DESCRIPTIONS),
+      likelihoodLevels: labelsOf(LIKELIHOOD_LABELS, LIKELIHOOD_DESCRIPTIONS),
       remediationDueDays: policy.dueDays,
       defaultRemediationDueDays: DEFAULT_DUE_DAYS,
       customisedRemediationDueDays: policy.customisedDueDays,

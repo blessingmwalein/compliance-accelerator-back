@@ -1013,6 +1013,8 @@ model AssessmentItem {
   riskLevel         RiskLevel? @map("risk_level")
   rationale         String?
   findings          String?
+  /// A link to the evidence repository or document (http/https only; the file attachments are separate).
+  evidenceUrl       String?    @map("evidence_url")
   ownerMembershipId String?    @map("owner_membership_id") @db.Uuid
   lastReviewDate    DateTime?  @map("last_review_date") @db.Date
   nextReviewDate    DateTime?  @map("next_review_date") @db.Date

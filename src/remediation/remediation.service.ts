@@ -26,6 +26,7 @@ import type {
   GeneratedRemediationTasksDto,
   GeneratedTaskSkipDto,
   ListRemediationTasksQueryDto,
+  RemediationCandidatesDto,
   RemediationTaskDetailDto,
   RemediationTaskDto,
   RemediationTaskEventDto,
@@ -340,11 +341,88 @@ export class RemediationService {
    * reason — this platform invents no priority and no default for missing ratings. A subject that already
    * has a task in an active status is skipped too, so a re-run is safe.
    */
+  /**
+   * The gaps of an assessment as the Generate dialog lists them: each with the priority and deadline the
+   * policy would give it, its own owner as the default assignee, and whether it already has a task. The
+   * deadline is worked out here, from the organisation's calendar day and its due-day policy, so no browser
+   * computes a date.
+   */
+  async candidates(assessmentId: string): Promise<RemediationCandidatesDto> {
+    return this.uow.run(async (tx) => {
+      const assessment = await this.tasks.findAssessment(tx, assessmentId);
+      if (!assessment) throw notFound('Assessment');
+      const items = await this.tasks.gapItems(tx, assessment.id);
+      const today = await this.today(tx);
+      const dueDays = await this.dueDaysForPriority(tx);
+      const busy = await this.tasks.itemIdsWithActiveTask(
+        tx,
+        items.map((item) => item.id),
+      );
+      return {
+        assessmentId: assessment.id,
+        assessmentTitle: assessment.title,
+        asOf: today,
+        items: items.map((item) => {
+          const priority = item.riskLevel === null ? null : priorityForRisk(item.riskLevel);
+          return {
+            assessmentItemId: item.id,
+            governanceAreaName: item.governanceAreaName,
+            requirementRef: item.requirementRef,
+            businessUnitName: item.businessUnitName,
+            frameworkCode: item.frameworkCode,
+            currentMaturity: item.currentMaturity,
+            targetMaturity: item.targetMaturity,
+            gap: item.gap ?? 0,
+            exposure: item.exposure,
+            riskLevel: item.riskLevel,
+            proposedPriority: priority,
+            proposedDueDate: priority === null ? null : dueDateFor(priority, today, dueDays),
+            ownerMembershipId: item.ownerMembershipId,
+            ownerName: item.ownerName,
+            taskExists: busy.has(item.id),
+          };
+        }),
+      };
+    });
+  }
+
   async generate(dto: GenerateRemediationTasksDto): Promise<GeneratedRemediationTasksDto> {
     return this.uow.run(async (tx) => {
       const assessment = await this.tasks.findAssessment(tx, dto.assessmentId);
       if (!assessment) throw notFound('Assessment');
-      const items = await this.tasks.gapItems(tx, assessment.id);
+      const gapItems = await this.tasks.gapItems(tx, assessment.id);
+      // A chosen list narrows the run to those gaps; each must really be one of this assessment's.
+      const chosen = new Map((dto.items ?? []).map((entry) => [entry.assessmentItemId, entry]));
+      if (dto.items !== undefined) {
+        const known = new Set(gapItems.map((item) => item.id));
+        const errors = dto.items.flatMap((entry, index) =>
+          known.has(entry.assessmentItemId)
+            ? []
+            : [
+                {
+                  path: `items.${index}.assessmentItemId`,
+                  code: 'notAGapOfThisAssessment',
+                  message: 'Choose a gap item of this assessment.',
+                },
+              ],
+        );
+        if (errors.length > 0) {
+          throw new AppException(
+            ErrorCode.ValidationFailed,
+            HttpStatus.BAD_REQUEST,
+            'Request validation failed.',
+            errors,
+          );
+        }
+        for (const memberId of new Set(
+          dto.items.flatMap((entry) =>
+            entry.assigneeMembershipId ? [entry.assigneeMembershipId] : [],
+          ),
+        )) {
+          await this.activeMember(tx, memberId);
+        }
+      }
+      const items = dto.items === undefined ? gapItems : gapItems.filter((i) => chosen.has(i.id));
       const today = await this.today(tx);
       const dueDays = await this.dueDaysForPriority(tx);
       const busy = await this.tasks.itemIdsWithActiveTask(
@@ -376,12 +454,18 @@ export class RemediationService {
           continue;
         }
         const priority = priorityForRisk(item.riskLevel);
+        const own = chosen.get(item.id);
         rows.push({
           title: titleFor(item),
           description: descriptionFor(item, assessment),
           priority,
-          assigneeMembershipId: null,
-          dueDate: utcDay(dueDateFor(priority, today, dueDays)),
+          assigneeMembershipId: own?.assigneeMembershipId ?? null,
+          dueDate:
+            own?.dueDate === undefined
+              ? utcDay(dueDateFor(priority, today, dueDays))
+              : own.dueDate === null
+                ? null
+                : utcDay(own.dueDate),
           assessmentItemId: item.id,
           governanceAreaId: item.governanceAreaId,
           requirementId: item.requirementId,
