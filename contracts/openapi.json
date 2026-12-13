@@ -15180,6 +15180,36 @@
         "operationId": "getPriorityMatrix",
         "parameters": [
           {
+            "name": "assessmentId",
+            "required": false,
+            "in": "query",
+            "description": "Only the items of this assessment cycle.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "frameworkId",
+            "required": false,
+            "in": "query",
+            "description": "Only items filed under this framework.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "businessUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Only items of this business unit of the organisation.",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
             "name": "organisationId",
             "required": true,
             "in": "path",
@@ -15258,6 +15288,16 @@
             "name": "after",
             "required": false,
             "in": "query",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "name": "assessmentId",
+            "required": false,
+            "in": "query",
+            "description": "Only the items of this assessment cycle.",
             "schema": {
               "format": "uuid",
               "type": "string"
@@ -15829,7 +15869,7 @@
             "name": "overdue",
             "required": false,
             "in": "query",
-            "description": "`true`: the due date is before today in the organisation's time zone. `false`: the due date is\ntoday or later. A task with **no** due date matches neither value and is left out of both.",
+            "description": "`true`: work still going on (open, in progress, blocked) whose due date is before today in the\norganisation's time zone. `false`: a task with a due date that is not late (a later day, or finished\nwork). A task with **no** due date matches neither value and is left out of both.",
             "schema": {
               "type": "boolean"
             }
@@ -15838,7 +15878,7 @@
             "name": "q",
             "required": false,
             "in": "query",
-            "description": "Only tasks whose title, description or subject (area, unit, requirement, framework) contains this text.",
+            "description": "Only tasks whose title, description, assignee name or subject (area, unit, requirement, framework) contains this text.",
             "schema": {
               "maxLength": 80,
               "type": "string"
@@ -15984,6 +16024,70 @@
         ],
         "x-access": "permission",
         "x-permission": "governance.create"
+      }
+    },
+    "/organisations/{organisationId}/remediation-tasks/summary": {
+      "get": {
+        "operationId": "getRemediationSummary",
+        "parameters": [
+          {
+            "name": "organisationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemediationSummaryDto"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in, or the session ended.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "This caller may not change this task.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not a member of this organisation, or the remediation task does not exist.",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetailsDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "How many remediation tasks are open, in progress, overdue and completed",
+        "tags": [
+          "remediation"
+        ],
+        "x-access": "permission",
+        "x-permission": "governance.view"
       }
     },
     "/organisations/{organisationId}/remediation-tasks/candidates": {
@@ -17679,7 +17783,7 @@
   "info": {
     "title": "Fernando Compliance Accelerator API",
     "description": "REST API for the Fernando Compliance Accelerator (FCA) platform. Errors use RFC 9457 problem+json with a stable `code`. Cross-framework mappings and assessments are informative aids and do not constitute legal advice.",
-    "version": "0.17.0",
+    "version": "0.18.0",
     "contact": {}
   },
   "tags": [],
@@ -29400,6 +29504,16 @@
             "type": "string",
             "nullable": true
           },
+          "currentMaturity": {
+            "type": "number",
+            "nullable": true,
+            "description": "The maturity level recorded for the item; `null` = not rated, never 0."
+          },
+          "targetMaturity": {
+            "type": "number",
+            "nullable": true,
+            "description": "The target maturity level recorded for the item; `null` = none recorded."
+          },
           "gap": {
             "type": "number",
             "nullable": true,
@@ -29457,6 +29571,8 @@
           "frameworkCode",
           "ownerMembershipId",
           "ownerName",
+          "currentMaturity",
+          "targetMaturity",
           "gap",
           "exposure",
           "taskCount",
@@ -29628,14 +29744,6 @@
             "type": "string",
             "nullable": true
           },
-          "currentMaturity": {
-            "type": "number",
-            "nullable": true
-          },
-          "targetMaturity": {
-            "type": "number",
-            "nullable": true
-          },
           "answers": {
             "description": "All ten questions with the stored answer, so the client can show the criteria behind the quadrant.",
             "type": "array",
@@ -29749,6 +29857,16 @@
             "type": "string",
             "nullable": true
           },
+          "currentMaturity": {
+            "type": "number",
+            "nullable": true,
+            "description": "The maturity level recorded for the item; `null` = not rated, never 0."
+          },
+          "targetMaturity": {
+            "type": "number",
+            "nullable": true,
+            "description": "The target maturity level recorded for the item; `null` = none recorded."
+          },
           "gap": {
             "type": "number",
             "nullable": true,
@@ -29793,8 +29911,6 @@
           "adjustment",
           "rationale",
           "findings",
-          "currentMaturity",
-          "targetMaturity",
           "answers",
           "adjustedByUserId",
           "adjustedByName",
@@ -29822,6 +29938,8 @@
           "frameworkCode",
           "ownerMembershipId",
           "ownerName",
+          "currentMaturity",
+          "targetMaturity",
           "gap",
           "exposure",
           "taskCount",
@@ -29945,12 +30063,16 @@
           },
           "isOverdue": {
             "type": "boolean",
-            "description": "True when the due date is strictly before `asOf`. Present only when `availability` is `ok`."
+            "description": "True when the task is still being worked (open, in progress or blocked) and its due date is strictly\nbefore `asOf`; a finished or cancelled task is never overdue. Present only when `availability` is `ok`."
           },
           "dueDate": {
             "type": "string",
             "description": "The due calendar day (`YYYY-MM-DD`). Present only when `availability` is `ok`.",
             "format": "date"
+          },
+          "daysRemaining": {
+            "type": "number",
+            "description": "Calendar days from `asOf` to the due day, counted on the server: positive = days left, 0 = due today,\nnegative = days past the due day. Present only when `availability` is `ok`."
           },
           "asOf": {
             "type": "string",
@@ -29960,6 +30082,47 @@
         "required": [
           "availability",
           "asOf"
+        ]
+      },
+      "TaskTransitionAuthority": {
+        "type": "string",
+        "enum": [
+          "work",
+          "approve"
+        ],
+        "description": "`work`: the assignee or an editor may do it. `approve`: only an approver may."
+      },
+      "TaskTransitionDto": {
+        "type": "object",
+        "properties": {
+          "by": {
+            "description": "`work`: the assignee or an editor may do it. `approve`: only an approver may.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/TaskTransitionAuthority"
+              }
+            ]
+          },
+          "toStatus": {
+            "type": "string",
+            "enum": [
+              "VERIFIED",
+              "OPEN",
+              "IN_PROGRESS",
+              "BLOCKED",
+              "COMPLETED",
+              "CANCELLED"
+            ]
+          },
+          "needsReason": {
+            "type": "boolean",
+            "description": "The server refuses the move without a `reason` (a reopen)."
+          }
+        },
+        "required": [
+          "by",
+          "toStatus",
+          "needsReason"
         ]
       },
       "RemediationTaskDto": {
@@ -29994,6 +30157,11 @@
           "description": {
             "type": "string",
             "nullable": true
+          },
+          "completionNotes": {
+            "type": "string",
+            "nullable": true,
+            "description": "How the work was resolved, in the assignee's words; null until someone writes it."
           },
           "assigneeMembershipId": {
             "type": "string",
@@ -30061,6 +30229,18 @@
             "nullable": true,
             "description": "For example `GDPR`."
           },
+          "snapshotGap": {
+            "type": "number",
+            "nullable": true,
+            "description": "The gap in maturity LEVELS (not a percentage) when the task was raised; null when it was not rated."
+          },
+          "allowedTransitions": {
+            "description": "The status changes THIS caller may perform now, derived from the domain transition table and the\ncaller's role and assignment, so a list can offer a status control without opening every task.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskTransitionDto"
+            }
+          },
           "createdAt": {
             "type": "string",
             "description": "ISO 8601 UTC instant."
@@ -30081,6 +30261,7 @@
           "id",
           "title",
           "description",
+          "completionNotes",
           "assigneeMembershipId",
           "assigneeName",
           "dueState",
@@ -30095,6 +30276,8 @@
           "businessUnitName",
           "frameworkId",
           "frameworkCode",
+          "snapshotGap",
+          "allowedTransitions",
           "createdAt",
           "updatedAt",
           "version"
@@ -30118,6 +30301,50 @@
         "required": [
           "items",
           "nextCursor"
+        ]
+      },
+      "RemediationSummaryDto": {
+        "type": "object",
+        "properties": {
+          "total": {
+            "type": "number"
+          },
+          "open": {
+            "type": "number"
+          },
+          "inProgress": {
+            "type": "number"
+          },
+          "blocked": {
+            "type": "number"
+          },
+          "completed": {
+            "type": "number"
+          },
+          "verified": {
+            "type": "number"
+          },
+          "cancelled": {
+            "type": "number"
+          },
+          "overdue": {
+            "type": "number"
+          },
+          "asOf": {
+            "type": "string",
+            "description": "Today in the organisation's time zone: the day `overdue` was decided against."
+          }
+        },
+        "required": [
+          "total",
+          "open",
+          "inProgress",
+          "blocked",
+          "completed",
+          "verified",
+          "cancelled",
+          "overdue",
+          "asOf"
         ]
       },
       "RemediationCandidateDto": {
@@ -30261,6 +30488,12 @@
             "nullable": true,
             "maxLength": 4000
           },
+          "completionNotes": {
+            "type": "string",
+            "nullable": true,
+            "description": "How the work was resolved. Optional; kept in the record, never in the audit trail's values.",
+            "maxLength": 2000
+          },
           "assigneeMembershipId": {
             "type": "string",
             "nullable": true,
@@ -30371,47 +30604,6 @@
           "createdAt"
         ]
       },
-      "TaskTransitionAuthority": {
-        "type": "string",
-        "enum": [
-          "work",
-          "approve"
-        ],
-        "description": "`work`: the assignee or an editor may do it. `approve`: only an approver may."
-      },
-      "TaskTransitionDto": {
-        "type": "object",
-        "properties": {
-          "by": {
-            "description": "`work`: the assignee or an editor may do it. `approve`: only an approver may.",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/TaskTransitionAuthority"
-              }
-            ]
-          },
-          "toStatus": {
-            "type": "string",
-            "enum": [
-              "VERIFIED",
-              "OPEN",
-              "IN_PROGRESS",
-              "BLOCKED",
-              "COMPLETED",
-              "CANCELLED"
-            ]
-          },
-          "needsReason": {
-            "type": "boolean",
-            "description": "The server refuses the move without a `reason` (a reopen)."
-          }
-        },
-        "required": [
-          "by",
-          "toStatus",
-          "needsReason"
-        ]
-      },
       "RemediationTaskDetailDto": {
         "type": "object",
         "properties": {
@@ -30453,11 +30645,6 @@
             "type": "number",
             "nullable": true
           },
-          "snapshotGap": {
-            "type": "number",
-            "nullable": true,
-            "description": "The gap in maturity LEVELS (not a percentage) at the time the task was raised."
-          },
           "createdByUserId": {
             "type": "string",
             "description": "Who created the task (a user id)."
@@ -30493,13 +30680,6 @@
               "$ref": "#/components/schemas/RemediationTaskEventDto"
             }
           },
-          "allowedTransitions": {
-            "description": "The status changes THIS caller may perform now, derived from the domain transition table and the\ncaller's role and assignment, so the UI never offers a forbidden action.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/TaskTransitionDto"
-            }
-          },
           "id": {
             "type": "string"
           },
@@ -30509,6 +30689,11 @@
           "description": {
             "type": "string",
             "nullable": true
+          },
+          "completionNotes": {
+            "type": "string",
+            "nullable": true,
+            "description": "How the work was resolved, in the assignee's words; null until someone writes it."
           },
           "assigneeMembershipId": {
             "type": "string",
@@ -30576,6 +30761,18 @@
             "nullable": true,
             "description": "For example `GDPR`."
           },
+          "snapshotGap": {
+            "type": "number",
+            "nullable": true,
+            "description": "The gap in maturity LEVELS (not a percentage) when the task was raised; null when it was not rated."
+          },
+          "allowedTransitions": {
+            "description": "The status changes THIS caller may perform now, derived from the domain transition table and the\ncaller's role and assignment, so a list can offer a status control without opening every task.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TaskTransitionDto"
+            }
+          },
           "createdAt": {
             "type": "string",
             "description": "ISO 8601 UTC instant."
@@ -30596,7 +30793,6 @@
           "snapshotRiskLevel",
           "snapshotCurrentMaturity",
           "snapshotTargetMaturity",
-          "snapshotGap",
           "createdByUserId",
           "completedAt",
           "completedByUserId",
@@ -30604,10 +30800,10 @@
           "verifiedByUserId",
           "evidenceIds",
           "events",
-          "allowedTransitions",
           "id",
           "title",
           "description",
+          "completionNotes",
           "assigneeMembershipId",
           "assigneeName",
           "dueState",
@@ -30622,6 +30818,8 @@
           "businessUnitName",
           "frameworkId",
           "frameworkCode",
+          "snapshotGap",
+          "allowedTransitions",
           "createdAt",
           "updatedAt",
           "version"
@@ -30759,6 +30957,12 @@
             "type": "string",
             "nullable": true,
             "maxLength": 4000
+          },
+          "completionNotes": {
+            "type": "string",
+            "nullable": true,
+            "description": "Omit to keep it; `null` or blank clears it.",
+            "maxLength": 2000
           },
           "assigneeMembershipId": {
             "type": "string",

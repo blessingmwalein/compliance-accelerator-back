@@ -1103,6 +1103,9 @@ model RemediationTask {
   frameworkId             String?      @map("framework_id") @db.Uuid
   title                   String
   description             String?
+  /// How the work was resolved, in the assignee's words (the sample's "Completion Notes"). Free text, so
+  /// audited as "changed", never by value.
+  completionNotes         String?      @map("completion_notes")
   priority                TaskPriority
   status                  TaskStatus   @default(OPEN)
   assigneeMembershipId    String?      @map("assignee_membership_id") @db.Uuid

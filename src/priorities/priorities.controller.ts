@@ -20,6 +20,7 @@ import {
   PriorityItemPageDto,
   PriorityListQueryDto,
   PriorityMatrixDto,
+  PriorityMatrixQueryDto,
   SaveItemPriorityDto,
 } from './priorities.dto.js';
 import { PrioritiesService } from './priorities.service.js';
@@ -55,8 +56,8 @@ export class PrioritiesController {
     summary: 'The priority matrix: quadrant counts and the criteria behind them',
   })
   @ApiOkResponse({ type: PriorityMatrixDto })
-  matrix(): Promise<PriorityMatrixDto> {
-    return this.priorities.matrix();
+  matrix(@Query() query: PriorityMatrixQueryDto): Promise<PriorityMatrixDto> {
+    return this.priorities.matrix(query);
   }
 
   /** A cursor page of items with their derived urgency, importance and quadrant. */

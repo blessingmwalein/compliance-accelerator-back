@@ -40,6 +40,7 @@ import type {
   PriorityItemPageDto,
   PriorityListQueryDto,
   PriorityMatrixDto,
+  PriorityMatrixQueryDto,
   PriorityPlanWindowDto,
   PriorityQuestionDto,
   PriorityGroupValue,
@@ -211,9 +212,14 @@ export class PrioritiesService {
   ) {}
 
   /** The four quadrant counts, the items the rule cannot place, and all wording and scales the UI needs. */
-  async matrix(): Promise<PriorityMatrixDto> {
+  async matrix(query: PriorityMatrixQueryDto = {}): Promise<PriorityMatrixDto> {
+    const filters: PriorityFilters = {
+      ...(query.assessmentId ? { assessmentId: query.assessmentId } : {}),
+      ...(query.frameworkId ? { frameworkId: query.frameworkId } : {}),
+      ...(query.businessUnitId ? { businessUnitId: query.businessUnitId } : {}),
+    };
     const scan = await this.uow.run(async (tx) => {
-      const rows = await this.resolve(tx, {}, () => true, null);
+      const rows = await this.resolve(tx, filters, () => true, null);
       const counts = new Map<Quadrant, number>(QUADRANTS.map((quadrant) => [quadrant, 0]));
       // the first items the scan reaches in each quadrant, oldest first — the names a card can show
       const named = new Map<Quadrant, string[]>(QUADRANTS.map((quadrant) => [quadrant, []]));
@@ -479,8 +485,6 @@ export class PrioritiesService {
       ...this.toListItem(item),
       rationale: item.rationale,
       findings: item.findings,
-      currentMaturity: item.currentMaturity,
-      targetMaturity: item.targetMaturity,
       answers: [
         ...answerOf(URGENCY_QUESTIONS, 'URGENCY'),
         ...answerOf(IMPORTANCE_QUESTIONS, 'IMPORTANCE'),
@@ -531,6 +535,8 @@ export class PrioritiesService {
       frameworkCode: item.frameworkCode,
       ownerMembershipId: item.ownerMembershipId,
       ownerName: item.ownerName,
+      currentMaturity: item.currentMaturity,
+      targetMaturity: item.targetMaturity,
       gap: item.gap,
       exposure: item.exposure,
       riskLevel: item.riskLevel,
@@ -608,6 +614,7 @@ export class PrioritiesService {
 
 /** Only the filters the repository can apply; the quadrant is decided after the rule has run. */
 const filtersOf = (query: PriorityListQueryDto): PriorityFilters => ({
+  ...(query.assessmentId ? { assessmentId: query.assessmentId } : {}),
   ...(query.businessUnitId ? { businessUnitId: query.businessUnitId } : {}),
   ...(query.frameworkId ? { frameworkId: query.frameworkId } : {}),
   ...(query.ownerMembershipId ? { ownerMembershipId: query.ownerMembershipId } : {}),

@@ -5,6 +5,7 @@ import type { Tx } from '../database/db-client.js';
 import { TenantRepository } from '../database/tenant-repository.js';
 import {
   ACTIVE_STATUSES,
+  WORKING_STATUSES,
   type TaskPriority,
   type TaskStatus,
 } from '../domain/remediation/policy.js';
@@ -21,6 +22,7 @@ export interface TaskRecord {
   frameworkId: string | null;
   title: string;
   description: string | null;
+  completionNotes: string | null;
   priority: TaskPriority;
   status: TaskStatus;
   assigneeMembershipId: string | null;
@@ -51,6 +53,8 @@ export interface TaskRecord {
 export interface TaskWritable {
   title: string;
   description: string | null;
+  /** Optional: a task raised by the generator has none. */
+  completionNotes?: string | null;
   priority: TaskPriority;
   assigneeMembershipId: string | null;
   dueDate: Date | null;
@@ -145,6 +149,9 @@ export interface AssessmentRecord {
 /** The active statuses, spelled the way Prisma's `in` filter wants them. */
 const ACTIVE_STATUSES_QUERY = [...ACTIVE_STATUSES] as TaskStatus[];
 
+/** Work that is still going on: the only statuses a due day can be missed in. */
+const WORKING_STATUSES_QUERY = [...WORKING_STATUSES] as TaskStatus[];
+
 const SELECT = {
   id: true,
   assessmentItemId: true,
@@ -154,6 +161,7 @@ const SELECT = {
   frameworkId: true,
   title: true,
   description: true,
+  completionNotes: true,
   priority: true,
   status: true,
   assigneeMembershipId: true,
@@ -284,9 +292,10 @@ export class RemediationRepository extends TenantRepository {
   /**
    * Oldest first (ids are UUIDv7); fetches one extra row to detect another page.
    *
-   * `overdue` compares the DATE column against the organisation's calendar today (a UTC-midnight Date):
-   * `true` = strictly before it, `false` = that day or later. A task with no due date matches neither,
-   * because SQL finds a comparison with NULL not true — an absent deadline is never a verdict.
+   * `overdue` compares the DATE column against the organisation's calendar today (a UTC-midnight Date),
+   * the same verdict a row's `dueState.isOverdue` carries: `true` = work still going on whose due day is
+   * strictly before it; `false` = a task with a due day that is not late (a later day, or finished work).
+   * A task with no due date matches neither, because an absent deadline is never a verdict.
    */
   async list(
     tx: Tx,
@@ -317,13 +326,22 @@ export class RemediationRepository extends TenantRepository {
         ...(options.overdue === undefined
           ? {}
           : options.overdue
-            ? { dueDate: { lt: options.today } }
-            : { dueDate: { gte: options.today } }),
+            ? {
+                AND: [
+                  { status: { in: WORKING_STATUSES_QUERY } },
+                  { dueDate: { lt: options.today } },
+                ],
+              }
+            : {
+                dueDate: { not: null },
+                NOT: { status: { in: WORKING_STATUSES_QUERY }, dueDate: { lt: options.today } },
+              }),
         ...(options.q
           ? {
               OR: [
                 { title: contains(options.q) },
                 { description: contains(options.q) },
+                { assignee: { user: { fullName: contains(options.q) } } },
                 { governanceArea: { name: contains(options.q) } },
                 { businessUnit: { name: contains(options.q) } },
                 {
@@ -341,6 +359,35 @@ export class RemediationRepository extends TenantRepository {
       select: SELECT,
     });
     return rows.map(toTaskRecord);
+  }
+
+  /**
+   * How many tasks are in each status, over every task of the organisation, and how many of the ones still
+   * being worked have a due day before `today` (a UTC-midnight Date of the organisation's calendar day).
+   * A finished task is never overdue and a task with no due day matches the comparison for nobody.
+   */
+  async summary(
+    tx: Tx,
+    today: Date,
+  ): Promise<{ byStatus: Map<TaskStatus, number>; overdue: number }> {
+    const [groups, overdue] = await Promise.all([
+      tx.remediationTask.groupBy({
+        by: ['status'],
+        where: { organisationId: this.organisationId },
+        _count: { _all: true },
+      }),
+      tx.remediationTask.count({
+        where: {
+          organisationId: this.organisationId,
+          status: { in: WORKING_STATUSES_QUERY },
+          dueDate: { lt: today },
+        },
+      }),
+    ]);
+    return {
+      byStatus: new Map(groups.map((group) => [group.status as TaskStatus, group._count._all])),
+      overdue,
+    };
   }
 
   async findById(tx: Tx, id: string): Promise<TaskRecord | null> {

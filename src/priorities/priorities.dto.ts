@@ -208,6 +208,10 @@ export class PriorityItemDto {
   frameworkCode!: string | null;
   ownerMembershipId!: string | null;
   ownerName!: string | null;
+  /** The maturity level recorded for the item; `null` = not rated, never 0. */
+  currentMaturity!: number | null;
+  /** The target maturity level recorded for the item; `null` = none recorded. */
+  targetMaturity!: number | null;
   /** Maturity levels short of target; `null` = not assessed on one side, never 0. */
   gap!: number | null;
   /** `exposure_v1` score (sensitivity x severity x likelihood); `null` = not assessed. */
@@ -256,8 +260,6 @@ export class ItemPriorityDetailDto extends PriorityItemDto {
   /** The item's own rationale. Read-only here: assessment content is frozen once it leaves DRAFT. */
   rationale!: string | null;
   findings!: string | null;
-  currentMaturity!: number | null;
-  targetMaturity!: number | null;
   /** All ten questions with the stored answer, so the client can show the criteria behind the quadrant. */
   answers!: PriorityAnswerDto[];
   /** The override in force, or null when both flags follow the answers. */
@@ -348,8 +350,38 @@ export class ClearItemPriorityAdjustmentDto {
   version!: number;
 }
 
+/**
+ * What the matrix counts. With none of these it counts every item of every assessment cycle; the Priority
+ * Matrix screen asks for ONE cycle (the one being worked), so a subject that sits in two cycles is not counted twice.
+ */
+export class PriorityMatrixQueryDto {
+  /** Only the items of this assessment cycle. */
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  assessmentId?: string;
+
+  /** Only items filed under this framework. */
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  frameworkId?: string;
+
+  /** Only items of this business unit of the organisation. */
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  businessUnitId?: string;
+}
+
 /** Filters of the priority list; the quadrant is derived, so it filters the rows the other filters keep. */
 export class PriorityListQueryDto extends PageQueryDto {
+  /** Only the items of this assessment cycle. */
+  @ApiPropertyOptional({ type: String, format: 'uuid' })
+  @IsOptional()
+  @IsUUID()
+  assessmentId?: string;
+
   /** Only items in this quadrant, or `UNCLASSIFIED` for the items whose questionnaire is incomplete. */
   @ApiPropertyOptional({
     enum: PRIORITY_QUADRANT_FILTERS,

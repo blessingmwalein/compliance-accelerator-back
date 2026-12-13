@@ -63,6 +63,7 @@ export interface PriorityItemRecord {
 
 /** The scalar filters every priority read shares (the quadrant is derived, so it is not one of these). */
 export interface PriorityFilters {
+  assessmentId?: string;
   businessUnitId?: string;
   frameworkId?: string;
   ownerMembershipId?: string;
@@ -247,6 +248,7 @@ export class PrioritiesRepository extends TenantRepository {
     return {
       organisationId: this.organisationId,
       ...(filters.after ? { id: { gt: filters.after } } : {}),
+      ...(filters.assessmentId ? { assessmentId: filters.assessmentId } : {}),
       ...(filters.businessUnitId ? { businessUnitId: filters.businessUnitId } : {}),
       ...(filters.frameworkId ? { frameworkId: filters.frameworkId } : {}),
       ...(filters.ownerMembershipId ? { ownerMembershipId: filters.ownerMembershipId } : {}),

@@ -31,6 +31,8 @@ const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 const DATE_ONLY_MESSAGE = 'dueDate must be a calendar date in the form YYYY-MM-DD';
 /** Reason and comment length: the database CHECK forbids more (remediation_task_events_check). */
 const EVENT_BODY_MAX = 2000;
+/** Completion notes: the database CHECK forbids more (remediation_tasks_completion_notes_check). */
+const COMPLETION_NOTES_MAX = 2000;
 
 const toBoolean = ({ value }: { value: unknown }) =>
   // class-transformer's implicit conversion turns "false" into true, so the raw value is read here.
@@ -51,13 +53,23 @@ export class TaskDueStateDto {
   @ApiProperty({ enum: DUE_AVAILABILITIES, enumName: 'TaskDueAvailability' })
   availability!: DueAvailabilityValue;
 
-  /** True when the due date is strictly before `asOf`. Present only when `availability` is `ok`. */
+  /**
+   * True when the task is still being worked (open, in progress or blocked) and its due date is strictly
+   * before `asOf`; a finished or cancelled task is never overdue. Present only when `availability` is `ok`.
+   */
   @ApiPropertyOptional({ type: Boolean })
   isOverdue?: boolean;
 
   /** The due calendar day (`YYYY-MM-DD`). Present only when `availability` is `ok`. */
   @ApiPropertyOptional({ type: String, format: 'date' })
   dueDate?: string;
+
+  /**
+   * Calendar days from `asOf` to the due day, counted on the server: positive = days left, 0 = due today,
+   * negative = days past the due day. Present only when `availability` is `ok`.
+   */
+  @ApiPropertyOptional({ type: Number })
+  daysRemaining?: number;
 
   /** Today in the organisation's time zone: the day the verdict was decided against. */
   asOf!: string;
@@ -101,6 +113,8 @@ export class RemediationTaskDto {
 
   title!: string;
   description!: string | null;
+  /** How the work was resolved, in the assignee's words; null until someone writes it. */
+  completionNotes!: string | null;
 
   @ApiProperty({ enum: TASK_PRIORITIES, enumName: 'TaskPriority' })
   priority!: TaskPriority;
@@ -139,6 +153,15 @@ export class RemediationTaskDto {
   /** For example `GDPR`. */
   frameworkCode!: string | null;
 
+  /** The gap in maturity LEVELS (not a percentage) when the task was raised; null when it was not rated. */
+  snapshotGap!: number | null;
+
+  /**
+   * The status changes THIS caller may perform now, derived from the domain transition table and the
+   * caller's role and assignment, so a list can offer a status control without opening every task.
+   */
+  allowedTransitions!: TaskTransitionDto[];
+
   /** ISO 8601 UTC instant. */
   createdAt!: string;
   /** ISO 8601 UTC instant. */
@@ -152,8 +175,6 @@ export class RemediationTaskDetailDto extends RemediationTaskDto {
   /** The maturity the task was raised for. Null when the item was not rated: never a default. */
   snapshotCurrentMaturity!: number | null;
   snapshotTargetMaturity!: number | null;
-  /** The gap in maturity LEVELS (not a percentage) at the time the task was raised. */
-  snapshotGap!: number | null;
   /** The risk level at the time the task was raised; null when the item had no exposure score. */
   @ApiProperty({ enum: RISK_LEVELS, enumName: 'RiskLevel', nullable: true })
   snapshotRiskLevel!: RiskLevel | null;
@@ -170,11 +191,24 @@ export class RemediationTaskDetailDto extends RemediationTaskDto {
   evidenceIds!: string[];
   /** The timeline, oldest first. Append-only: an entry is never edited or removed. */
   events!: RemediationTaskEventDto[];
-  /**
-   * The status changes THIS caller may perform now, derived from the domain transition table and the
-   * caller's role and assignment, so the UI never offers a forbidden action.
-   */
-  allowedTransitions!: TaskTransitionDto[];
+}
+
+/**
+ * How many tasks are in each state, counted over every task of the organisation (never over a page).
+ * `overdue` counts only work still going on (open, in progress, blocked) whose due day is before `asOf`;
+ * a finished task is never overdue and a task with no due day is in no verdict at all.
+ */
+export class RemediationSummaryDto {
+  total!: number;
+  open!: number;
+  inProgress!: number;
+  blocked!: number;
+  completed!: number;
+  verified!: number;
+  cancelled!: number;
+  overdue!: number;
+  /** Today in the organisation's time zone: the day `overdue` was decided against. */
+  asOf!: string;
 }
 
 export class RemediationTaskPageDto {
@@ -211,8 +245,9 @@ export class ListRemediationTasksQueryDto extends PageQueryDto {
   frameworkId?: string;
 
   /**
-   * `true`: the due date is before today in the organisation's time zone. `false`: the due date is
-   * today or later. A task with **no** due date matches neither value and is left out of both.
+   * `true`: work still going on (open, in progress, blocked) whose due date is before today in the
+   * organisation's time zone. `false`: a task with a due date that is not late (a later day, or finished
+   * work). A task with **no** due date matches neither value and is left out of both.
    */
   @ApiPropertyOptional({ type: Boolean })
   @IsOptional()
@@ -220,7 +255,7 @@ export class ListRemediationTasksQueryDto extends PageQueryDto {
   @IsBoolean()
   overdue?: boolean;
 
-  /** Only tasks whose title, description or subject (area, unit, requirement, framework) contains this text. */
+  /** Only tasks whose title, description, assignee name or subject (area, unit, requirement, framework) contains this text. */
   @ApiPropertyOptional({ type: String, maxLength: 80 })
   @IsOptional()
   @TrimText()
@@ -245,6 +280,13 @@ export class CreateRemediationTaskDto {
   @IsString()
   @MaxLength(4000)
   description?: string | null;
+
+  /** How the work was resolved. Optional; kept in the record, never in the audit trail's values. */
+  @TrimToNull()
+  @OptionalOrNull()
+  @IsString()
+  @MaxLength(COMPLETION_NOTES_MAX)
+  completionNotes?: string | null;
 
   @ApiProperty({ enum: TASK_PRIORITIES, enumName: 'TaskPriority' })
   @IsIn(TASK_PRIORITIES)
@@ -307,6 +349,13 @@ export class UpdateRemediationTaskDto {
   @IsString()
   @MaxLength(4000)
   description?: string | null;
+
+  /** Omit to keep it; `null` or blank clears it. */
+  @TrimToNull()
+  @OptionalOrNull()
+  @IsString()
+  @MaxLength(COMPLETION_NOTES_MAX)
+  completionNotes?: string | null;
 
   /** Omit to keep it. `null` is refused: a task is always prioritised. */
   @ApiPropertyOptional({ enum: TASK_PRIORITIES, enumName: 'TaskPriority' })

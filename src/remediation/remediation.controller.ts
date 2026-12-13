@@ -28,6 +28,7 @@ import {
   ListRemediationTasksQueryDto,
   RemediationCandidatesDto,
   RemediationCandidatesQueryDto,
+  RemediationSummaryDto,
   RemediationTaskDetailDto,
   RemediationTaskEventDto,
   RemediationTaskPageDto,
@@ -63,6 +64,21 @@ export class RemediationController {
   @ApiOkResponse({ type: RemediationTaskPageDto })
   list(@Query() query: ListRemediationTasksQueryDto): Promise<RemediationTaskPageDto> {
     return this.remediation.list(query);
+  }
+
+  /**
+   * The counts behind the page's cards, over every task of the organisation. Declared before `:taskId` so the
+   * word is not read as an id.
+   */
+  @Get('summary')
+  @RequirePermission('governance.view')
+  @ApiOperation({
+    operationId: 'getRemediationSummary',
+    summary: 'How many remediation tasks are open, in progress, overdue and completed',
+  })
+  @ApiOkResponse({ type: RemediationSummaryDto })
+  summary(): Promise<RemediationSummaryDto> {
+    return this.remediation.summary();
   }
 
   /**

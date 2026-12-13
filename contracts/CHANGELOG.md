@@ -5,6 +5,29 @@ The HTTP contract is `contracts/openapi.json` (`info.version` = `CONTRACT_VERSIO
 Record every bump here in the same commit that regenerates the document (`npm run openapi:export`).
 The frontend pins a contract version in its own repository (`contract/CONTRACT_VERSION`).
 
+## 0.18.0 - The Priority Matrix and Remediation Tasks screens state what the sample's screens show (additive, one migration)
+
+The owner supplied eight screenshots of the sample product's Eisenhower Priority Matrix and Remediation Tasks pages. Redrawing the rebuild's pages to them asked for figures and fields the browser would otherwise have had to count, filter or invent: the four quadrant counts **for one assessment cycle and one framework** (the matrix counted every item of every cycle, so a subject that sits in two cycles was counted twice), the maturity on each matrix card, the four cards of the Remediation Tasks page counted over every task and not over a page, the days left on a task, the task's gap and completion notes, and the moves a caller may make from a list row (so a status control needs no call per task). **One new operation** (paths 160 → 161) and additive fields; **one migration, `20261213180000_remediation_completion_notes`**, applied to the dev database on 2026-12-13 with the owner's standing approval to restructure it where the screens need it.
+
+| Method | Path | operationId | Access | Notes |
+|---|---|---|---|---|
+| GET | `…/remediation-tasks/summary` | `getRemediationSummary` | `governance.view` | counts over **every** task of the organisation: `total`, `open`, `inProgress`, `blocked`, `completed`, `verified`, `cancelled`, `overdue`, and `asOf` (today in the organisation's time zone). `overdue` counts only work still going on (open, in progress, blocked) whose due day is before `asOf`: a finished task is never overdue and a task with no due day is in no verdict |
+| GET | `…/priority-matrix` | `getPriorityMatrix` | `governance.view` | gains the optional query `assessmentId`, `frameworkId` and `businessUnitId`; the counts, `unclassified`, `withoutQuestionnaire`, `totalItems` and `sampleItems` cover only the items they keep. Omitting all three keeps the 0.17.0 behaviour exactly |
+| GET | `…/priority-matrix/items` | `listPriorityItems` | `governance.view` | gains the optional query `assessmentId` (the other filters are unchanged) |
+
+| Schema | Change | Notes |
+|---|---|---|
+| `PriorityItemDto` (and so `ItemPriorityDetailDto`) | gain `currentMaturity` and `targetMaturity` (nullable) | the "Maturity: 4/5" line on a matrix card; the detail already carried both, so they move to the base class. `null` is "not rated", never 0 |
+| `RemediationTaskDto` (and so the detail and the Generate result) | gain `completionNotes`, `snapshotGap` and `allowedTransitions` | `completionNotes` is the sample's "How was this resolved?" text (nullable, ≤ 2000; audited as "changed", never by value). `snapshotGap` and `allowedTransitions` were detail-only: the list row now carries them, so "Gap: 1" and a status control need no call per task. `allowedTransitions` is the same per-caller answer the detail gives (a Standard User sees only the moves of their own tasks) |
+| `TaskDueStateDto` | gains `daysRemaining` (integer, present only when `availability` is `ok`); `isOverdue` is now true only for work still going on | a completed, verified or cancelled task with a past due day was reported overdue, which disagreed with the summary's count; it now reads `false` (the value changes, not the shape). Calendar days from `asOf` to the due day, counted on the server: positive = days left, 0 = due today, negative = days past. The page words "(13d left)" and "(2d overdue)" from it; nothing re-derives a due date in the browser |
+| `CreateRemediationTaskDto` · `UpdateRemediationTaskDto` | gain `completionNotes` (optional; null or blank clears it on update) | the Add and Edit task dialogs' last field |
+| `ListRemediationTasksQueryDto` | `q` also matches the assignee's name; `overdue` follows the row's verdict | the sample's search reads "title, area, or owner". `overdue=true` is now work still going on whose due day has passed (it also matched finished tasks before), and `overdue=false` a task with a due day that is not late |
+
+Behaviour that is not visible in the schema:
+
+- **The matrix's cycle filter is how a subject is counted once.** A priority row belongs to an assessment item, and an item belongs to one cycle, so an area that was assessed in an approved cycle and again in a draft is two items. The screen asks for the cycle being worked; a client that sends no `assessmentId` still gets every item, as before.
+- **Re-placing an item is the existing override.** The matrix screen's "Move to: Plan" is `POST …/assessment-items/{id}/priority/adjust` with the two flags the target quadrant stands for and the reason the person gives. Nothing new is stored and nothing is accepted without a reason.
+
 ## 0.17.0 - The Governance Assessment stepper and its dialogs state what the sample's screens show (additive, one migration)
 
 The owner supplied fourteen screenshots of the sample product's Governance Assessment page, and redrawing the rebuild's page and its Add Assessment stepper to them asked for things the browser would otherwise have had to work out or invent: the live quadrant and the gap / exposure / risk level while a person is still filling the form in, the sample's own question and quadrant wording, the one-line meaning of each scale level, a Current-against-Target roll-up per framework, an evidence link, and a Generate Remediation Tasks dialog that lets a person choose gaps, owners and deadlines. **Two new operations** (paths 158 → 160) and additive fields; **one migration, `20261213120000_assessment_item_evidence_url`**, which is not applied until the owner applies it. One *value* changes: the Eisenhower quadrant label `Do now` becomes `Do Now`.

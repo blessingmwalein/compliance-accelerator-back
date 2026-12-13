@@ -36,6 +36,12 @@ export const ACTIVE_STATUSES: readonly TaskStatus[] = [
   'COMPLETED',
 ];
 
+/**
+ * Work that is not finished. Only these can be overdue: a completed, verified or cancelled task is history,
+ * so a past due day on it is not a verdict (the summary's overdue count and a row's `isOverdue` agree).
+ */
+export const WORKING_STATUSES: readonly TaskStatus[] = ['OPEN', 'IN_PROGRESS', 'BLOCKED'];
+
 export interface Transition {
   from: TaskStatus;
   to: TaskStatus;

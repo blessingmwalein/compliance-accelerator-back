@@ -5,7 +5,11 @@
 //
 //   Data Classification              CDPA  5/5  4x4x5 = 80  High      answers: all No          -> Eliminate
 //   Encryption for Sensitive Fields  CDPA  4/5  4x4x3 = 48  Medium    urgent + important Yes   -> Do Now
-//   Breach notification              CDPA  4/5  4x5x5 = 100 Critical  important Yes            -> Plan, has a task
+//   Breach notification              CDPA  4/5  4x5x5 = 100 Critical  urgent + important Yes   -> Do Now, has a task
+//
+// The Priority Matrix reference reads 2 Do Now / 0 Plan / 0 Delegate / 1 Eliminate over these three rows, and
+// the Remediation Tasks reference lists one task for each of the two gaps (both "Task already exists" in the
+// Generate dialog), so both tasks are seeded below.
 //
 // Averages over the three read 4.3/5 maturity, 76 exposure, 2 high/critical and a 0.7 gap, which is what the
 // reference's chart view shows. The first two alone read 4.5/5, 64, 1 and 0.5 (the reference's table view).
@@ -35,7 +39,39 @@ const ITEMS = [
   // n, area, framework, current, target, sensitivity, severity, likelihood, answers
   [630, 482, 'CDPA', 5, 5, 4, 4, 5, { none: true }],
   [631, 480, 'CDPA', 4, 5, 4, 4, 3, { urgent: 'manual_handling', important: 'sensitive_data' }],
-  [632, 502, 'CDPA', 4, 5, 4, 5, 5, { important: 'regulatory_obligation' }],
+  [
+    632,
+    502,
+    'CDPA',
+    4,
+    5,
+    4,
+    5,
+    5,
+    { urgent: 'regulator_deadline', important: 'regulatory_obligation' },
+  ],
+];
+
+// n, item, title, description, priority, assignee membership, due in N days
+const TASKS = [
+  [
+    640,
+    632,
+    'Remediate: Breach Notification',
+    'Improve maturity from level 4 to 5 (gap: 1) for the "Breach Notification" governance area under CDPA. Current risk exposure: 100 (Critical).',
+    'CRITICAL',
+    112,
+    14,
+  ],
+  [
+    641,
+    631,
+    'Remediate: Encryption for Sensitive Fields',
+    'Improve maturity from level 4 to 5 (gap: 1) for the "Encryption for Sensitive Fields" governance area under CDPA. Current risk exposure: 48 (Medium).',
+    'MEDIUM',
+    111,
+    22,
+  ],
 ];
 
 const QUESTION_KEYS = [
@@ -124,20 +160,24 @@ export async function seedGovernanceDraft(client, { id, organisationId }) {
     );
   }
 
-  // the Critical row already has a task, so the Generate dialog shows "Task already exists" on it
-  await client.query(
-    `INSERT INTO remediation_tasks (id, organisation_id, assessment_item_id, governance_area_id, framework_id,
-                                    title, description, priority, status, assignee_membership_id, due_date,
-                                    auto_generated, snapshot_current_maturity, snapshot_target_maturity,
-                                    snapshot_gap, snapshot_risk_level, created_by_user_id, updated_at)
-     SELECT $1, $2, i.id, i.governance_area_id, i.framework_id,
-            'Close the maturity gap: Breach notification (demo)',
-            'Invented for the demo company: a task that already exists for this gap.',
-            'CRITICAL'::"TaskPriority", 'OPEN'::"TaskStatus", $4::uuid, ${on(14)},
-            false, i.current_maturity, i.target_maturity, i.gap, i.risk_level, $5, now()
-       FROM assessment_items i
-      WHERE i.id = $3
-     ON CONFLICT (id) DO NOTHING`,
-    [id(640), organisationId, id(632), owner, id(10)],
-  );
+  // the two gaps already have a task, as the Remediation Tasks reference shows, so the Generate dialog says
+  // "Task already exists" on both. Wording is the reference's; the people are the demo company's own members.
+  for (const [n, itemN, title, text, priority, assignee, dueOffset] of TASKS) {
+    await client.query(
+      `INSERT INTO remediation_tasks (id, organisation_id, assessment_item_id, governance_area_id, framework_id,
+                                      title, description, priority, status, assignee_membership_id, due_date,
+                                      auto_generated, snapshot_current_maturity, snapshot_target_maturity,
+                                      snapshot_gap, snapshot_risk_level, created_by_user_id, updated_at)
+       SELECT $1, $2, i.id, i.governance_area_id, i.framework_id, $6, $7, $8::"TaskPriority",
+              'OPEN'::"TaskStatus", $4::uuid, ${on(dueOffset)},
+              true, i.current_maturity, i.target_maturity, i.gap, i.risk_level, $5, now()
+         FROM assessment_items i
+        WHERE i.id = $3
+          AND NOT EXISTS (SELECT 1 FROM remediation_tasks t
+                           WHERE t.assessment_item_id = i.id
+                             AND t.status IN ('OPEN', 'IN_PROGRESS', 'BLOCKED', 'COMPLETED'))
+       ON CONFLICT (id) DO NOTHING`,
+      [id(n), organisationId, id(itemN), id(assignee), id(10), title, text, priority],
+    );
+  }
 }
