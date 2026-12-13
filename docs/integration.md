@@ -61,7 +61,7 @@ Local ports: API **3001**, web **5173** (Vite dev), 4173 (Vite preview). Neon is
 - **Status codes**: 400 validation, 401 unauthenticated, 403 lacks permission (member), 404 unknown **or foreign** record, 409 conflict, 422 domain-rule violation, 429 rate limited, 503 dependency down.
 - **CORS**: exact origins from `CORS_ORIGINS`, credentials allowed; allowed request headers `Content-Type`, `Authorization`, `X-Request-Id`, `X-Requested-With`, `Idempotency-Key`; exposed response headers `X-Request-Id`, `Content-Disposition` (needed to name downloads).
 
-## Current surface (contract 0.15.0)
+## Current surface (contract 0.16.0)
 | Method | Path | operationId | Notes |
 |---|---|---|---|
 | GET | `/health` | `getHealth` | liveness (public, never rate limited) |

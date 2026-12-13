@@ -1,6 +1,7 @@
 // Creates (or refreshes) a TEST COMPANY in the DEV database so the app can be tried by hand:
 // one organisation with a demo account for each of the six roles, a deactivated member, a pending
-// invitation, company settings, business units, governance areas, a regulator contact, applicable frameworks and a plan. Safe to run again: everything has a fixed id and is upserted.
+// invitation, company settings, business units, governance areas, a regulator contact, applicable frameworks and a plan,
+// plus demo records for the dashboard (scripts/seed-dev-records.mjs) and the sample product's Compliance Mapping rows (scripts/seed-dev-mapping-sheets.mjs). Safe to run again: everything has a fixed id and is upserted.
 //
 //   npm run seed:dev                                  (DIRECT_URL = the dev database, direct host)
 //   npm run seed:dev -- --owner you@example.com       (also makes your own registered account an Owner)
@@ -13,6 +14,8 @@ import dns from 'node:dns';
 import net from 'node:net';
 import { hash } from '@node-rs/argon2';
 import pg from 'pg';
+import { seedMappingSheets } from './seed-dev-mapping-sheets.mjs';
+import { seedDemoRecords } from './seed-dev-records.mjs';
 
 // same network settings as the app (see src/common/http/network.ts)
 dns.setDefaultResultOrder('ipv4first');
@@ -288,6 +291,32 @@ try {
     [id(550), ORGANISATION.id, id(10)],
   );
 
+  // demo records so the Executive Dashboard has data to draw (assessment, risks, RoPA, DSARs, a breach). They sit
+  // behind a savepoint: if one of them fails, everything above is still seeded and the failure is printed
+  let recordsNote = '';
+  await client.query('SAVEPOINT demo_records');
+  try {
+    await seedDemoRecords(client, { id, organisationId: ORGANISATION.id });
+    await client.query('RELEASE SAVEPOINT demo_records');
+    recordsNote =
+      '\nDemo records: one approved assessment, 11 risks, 6 RoPA activities, 3 requests and 1 breach (see scripts/seed-dev-records.mjs).';
+  } catch (error) {
+    await client.query('ROLLBACK TO SAVEPOINT demo_records');
+    recordsNote = `\nDemo records were NOT seeded (${error instanceof Error ? error.message : String(error)}); everything else was.`;
+  }
+
+  // the sample product's Compliance Mapping rows as the demo company's own reference text (unverified; see the file)
+  await client.query('SAVEPOINT demo_sheets');
+  try {
+    await seedMappingSheets(client, { id, organisationId: ORGANISATION.id });
+    await client.query('RELEASE SAVEPOINT demo_sheets');
+    recordsNote +=
+      "\nMapping table: 8 rows of the sample product's reference text (unverified, demo company only; see scripts/seed-dev-mapping-sheets.mjs).";
+  } catch (error) {
+    await client.query('ROLLBACK TO SAVEPOINT demo_sheets');
+    recordsNote += `\nMapping table rows were NOT seeded (${error instanceof Error ? error.message : String(error)}); everything else was.`;
+  }
+
   let attached = '';
   if (ownEmail) {
     const found = await client.query('SELECT id, is_active FROM users WHERE email = $1', [
@@ -309,7 +338,7 @@ try {
 
   await client.query('COMMIT');
   const db = (await client.query('SELECT current_database() AS db')).rows[0].db;
-  console.log(`Seeded "${ORGANISATION.name}" in database "${db}".${attached}`);
+  console.log(`Seeded "${ORGANISATION.name}" in database "${db}".${attached}${recordsNote}`);
   console.log(`\nSign in at the web app with any of these accounts (same password for all):`);
   for (const person of PEOPLE.filter((p) => p.status === 'ACTIVE')) {
     console.log(`  ${`${person.local}@${DOMAIN}`.padEnd(32)} ${person.role}`);

@@ -1,5 +1,5 @@
 import { bandFor } from '../scoring/bands.js';
-import type { Band, RiskLevel } from '../scoring/methodologies.js';
+import { RISK_LEVELS, SCALE_MAX, type Band, type RiskLevel } from '../scoring/methodologies.js';
 import { mean, type Measured, type SummaryInput } from '../scoring/scoring.js';
 import type { TaskStatus } from '../remediation/policy.js';
 
@@ -156,6 +156,22 @@ export interface MaturityRoll {
   /** The subjects in the set: the denominator every coverage pair above is taken against. */
   applicable: number;
   status: MetricStatus | null;
+}
+
+/**
+ * A mean maturity level as a share of the top of the scale, rounded to a whole percent: the figure the
+ * headline card and the framework rings show beside the level itself (a mean of 4.5 on a 1-to-5 scale is
+ * 90 %). Null when there is no mean, because an unrated register is never 0 %. The scale's top is the
+ * stored scale's own (`SCALE_MAX`), so a client never hard-codes a five.
+ */
+export function percentOfScale(level: number | null): number | null {
+  if (level === null) return null;
+  return Math.min(100, Math.max(0, Math.round((level / SCALE_MAX) * 100)));
+}
+
+/** True when `level` is the threshold or any band above it, in the order `RISK_LEVELS` states. */
+export function reachesLevel(level: RiskLevel | null, threshold: RiskLevel): boolean {
+  return level !== null && RISK_LEVELS.indexOf(level) >= RISK_LEVELS.indexOf(threshold);
 }
 
 const measuredOf = (values: readonly number[], applicable: number): Measured => ({
@@ -370,28 +386,28 @@ export const ONBOARDING_STEPS: Readonly<
   Record<keyof OnboardingFacts, Pick<OnboardingStep, 'title' | 'description'>>
 > = {
   companyDetails: {
-    title: 'Set up your company',
-    description: 'Add the company details, the country and the data protection contact.',
+    title: 'Set Up Your Company',
+    description: 'Add your company details, DPO contact, and applicable frameworks.',
   },
   businessUnits: {
-    title: 'Define business units',
-    description: 'Record the parts of the organisation the work is filed under.',
+    title: 'Define Business Units',
+    description: 'Identify the departments or teams that process personal data.',
   },
   submittedAssessment: {
-    title: 'Run a governance assessment',
-    description: 'Rate your controls and submit the cycle for review.',
+    title: 'Run a Governance Assessment',
+    description: "Assess each governance area's current maturity, risk exposure, and gaps.",
   },
   ropaRecords: {
-    title: 'Build your record of processing',
-    description: 'List the processing activities the organisation carries.',
+    title: 'Build Your Record of Processing (RoPA)',
+    description: 'Document all activities where personal data is processed.',
   },
   classifiedData: {
-    title: 'Classify your data',
-    description: 'Give at least one processing activity a classification level.',
+    title: 'Classify Your Data',
+    description: 'Label data by sensitivity and set handling rules.',
   },
   mappingReviewed: {
-    title: 'Review compliance mapping',
-    description: 'Choose your frameworks and have at least one mapping approved.',
+    title: 'Review Compliance Mapping',
+    description: 'See how your governance areas map to the frameworks you have selected.',
   },
 };
 

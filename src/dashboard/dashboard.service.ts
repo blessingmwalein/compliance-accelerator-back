@@ -12,6 +12,8 @@ import {
   gapBandsOf,
   maturityRoll,
   onboardingOf,
+  percentOfScale,
+  reachesLevel,
   topRisks,
   type EligibleItem,
   type OnboardingFacts,
@@ -120,6 +122,7 @@ export class DashboardService {
           target: maturity.target,
           gap: maturity.gap,
           applicable: maturity.applicable,
+          percentOfScale: percentOfScale(maturity.current.value),
           status: maturity.status,
         },
         exposure: {
@@ -182,6 +185,7 @@ export class DashboardService {
           const own = context.eligible.filter((item) => item.frameworkId === frame.id);
           const roll = maturityRoll(own);
           const version = newestVersion.get(frame.id) ?? null;
+          const byArea = areaRowsOf(own);
           return {
             frameworkId: frame.id,
             code: frame.code,
@@ -194,14 +198,16 @@ export class DashboardService {
             catalogueControls: version?.requirementCount ?? null,
             inScope: own.length,
             rated: roll.current.assessed,
+            areasRated: byArea.filter((area) => area.availability === 'ok').length,
             current: roll.current,
             target: roll.target,
             gap: roll.gap,
+            percentOfScale: percentOfScale(roll.current.value),
             gapBands: gapBandsOf(own),
             outstandingFindings: openTasks.get(frame.id) ?? 0,
             availability: roll.availability,
             status: roll.status,
-            byArea: areaRowsOf(own),
+            byArea,
           };
         }),
         message: null,
@@ -250,9 +256,15 @@ export class DashboardService {
       const context = await this.context(tx);
       const basis = query.basis ?? 'residual';
       const limit = query.limit ?? TOP_RISK_DEFAULT_LIMIT;
+      const minLevel = query.minLevel ?? null;
 
       const carried = await this.dashboard.openRisks(tx);
-      const ranked = topRisks(carried, basis, limit);
+      // a threshold narrows the list, never the denominator: the risks left out are counted, not dropped
+      const listed =
+        minLevel === null
+          ? carried
+          : carried.filter((risk) => reachesLevel(figuresOf(risk, basis).level, minLevel));
+      const ranked = topRisks(listed, basis, limit);
       const tasks = await this.dashboard.openTasksForItems(
         tx,
         ranked.flatMap((risk) => (risk.assessmentItemId === null ? [] : [risk.assessmentItemId])),
@@ -270,6 +282,7 @@ export class DashboardService {
         availability: carried.length === 0 ? ('no_records' as const) : ('ok' as const),
         asOf: context.today,
         limit,
+        minLevel,
         items: ranked.map((risk) => {
           const figures = figuresOf(risk, basis);
           const task = risk.assessmentItemId === null ? null : taskOf.get(risk.assessmentItemId);
@@ -303,6 +316,13 @@ export class DashboardService {
           const figures = figuresOf(risk, basis);
           return figures.score === null || figures.likelihood === null || figures.severity === null;
         }).length,
+        belowMinLevel:
+          minLevel === null
+            ? 0
+            : carried.filter((risk) => {
+                const figures = figuresOf(risk, basis);
+                return figures.level !== null && !reachesLevel(figures.level, minLevel);
+              }).length,
         disclaimer: SCORING_DISCLAIMER,
       };
     });

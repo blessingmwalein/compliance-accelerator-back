@@ -43,6 +43,7 @@ const REQUIRED_FILES = [
   'docs/acceptance-criteria.md',
   'docs/integration.md',
   'docs/deployment-vercel.md',
+  'docs/deployment-render.md',
   'docs/security-baseline.md',
   'docs/rbac-matrix.md',
   'docs/neon-setup.md',

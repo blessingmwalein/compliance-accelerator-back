@@ -3116,6 +3116,15 @@
             }
           },
           {
+            "name": "minLevel",
+            "required": false,
+            "in": "query",
+            "description": "Only list risks whose band on this basis is this one or higher (\"Top high-risk areas\" asks for HIGH).",
+            "schema": {
+              "$ref": "#/components/schemas/RiskLevel"
+            }
+          },
+          {
             "name": "organisationId",
             "required": true,
             "in": "path",
@@ -17503,7 +17512,7 @@
   "info": {
     "title": "Fernando Compliance Accelerator API",
     "description": "REST API for the Fernando Compliance Accelerator (FCA) platform. Errors use RFC 9457 problem+json with a stable `code`. Cross-framework mappings and assessments are informative aids and do not constitute legal advice.",
-    "version": "0.15.0",
+    "version": "0.16.0",
     "contact": {}
   },
   "tags": [],
@@ -19022,6 +19031,11 @@
               }
             ]
           },
+          "percentOfScale": {
+            "type": "number",
+            "nullable": true,
+            "description": "`current.value` as a whole percent of the top of the maturity scale (a mean of 4.5 on 1 to 5 is 90).\nNull when nothing is rated: an unassessed register is never 0 %."
+          },
           "status": {
             "nullable": true,
             "enum": [
@@ -19062,6 +19076,7 @@
         },
         "required": [
           "availability",
+          "percentOfScale",
           "status",
           "current",
           "target",
@@ -19419,6 +19434,11 @@
             "nullable": true,
             "description": "Requirements that version holds. The platform does not decide which of them apply to the organisation."
           },
+          "percentOfScale": {
+            "type": "number",
+            "nullable": true,
+            "description": "`current.value` as a whole percent of the top of the maturity scale; null when nothing is rated."
+          },
           "gapBands": {
             "$ref": "#/components/schemas/GapBandsDto"
           },
@@ -19470,6 +19490,10 @@
             "type": "number",
             "description": "Of those, how many carry a current maturity. The rest are counted, never read as zero."
           },
+          "areasRated": {
+            "type": "number",
+            "description": "How many governance areas carry a rating for this framework: the length of `byArea` that is `ok`."
+          },
           "current": {
             "$ref": "#/components/schemas/MeasuredDto"
           },
@@ -19487,6 +19511,7 @@
         "required": [
           "version",
           "catalogueControls",
+          "percentOfScale",
           "gapBands",
           "availability",
           "status",
@@ -19498,6 +19523,7 @@
           "kind",
           "inScope",
           "rated",
+          "areasRated",
           "current",
           "target",
           "gap",
@@ -19839,6 +19865,15 @@
             "type": "string",
             "format": "date"
           },
+          "minLevel": {
+            "nullable": true,
+            "description": "The lowest band a row had to reach to be listed, as it was applied; null when none was asked for.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/RiskLevel"
+              }
+            ]
+          },
           "items": {
             "type": "array",
             "items": {
@@ -19853,6 +19888,10 @@
             "type": "number",
             "description": "Carried risks with no complete factor pair on this basis: the list has a tail, and it is named."
           },
+          "belowMinLevel": {
+            "type": "number",
+            "description": "Carried, scored risks that sit below `minLevel` and so are not listed; 0 when no threshold was asked\nfor. It lets an empty list say \"nothing reaches High\" instead of \"nothing is carried\"."
+          },
           "disclaimer": {
             "type": "string"
           }
@@ -19861,9 +19900,11 @@
           "basis",
           "availability",
           "asOf",
+          "minLevel",
           "items",
           "limit",
           "unscored",
+          "belowMinLevel",
           "disclaimer"
         ]
       },

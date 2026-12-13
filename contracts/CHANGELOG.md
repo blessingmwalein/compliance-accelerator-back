@@ -5,6 +5,22 @@ The HTTP contract is `contracts/openapi.json` (`info.version` = `CONTRACT_VERSIO
 Record every bump here in the same commit that regenerates the document (`npm run openapi:export`).
 The frontend pins a contract version in its own repository (`contract/CONTRACT_VERSION`).
 
+## 0.16.0 - The dashboard states the figures the sample's screenshot shows (additive)
+
+The owner supplied the sample product's Executive Dashboard screenshot, and redrawing the rebuild's dashboard to it asked for four figures the browser would otherwise have had to work out: the headline maturity as a percentage, the same percentage on each framework ring, the "N areas assessed" line, and a "high-risk" list that really is only High and above. Per the ui-design rule that a sample number computed in the browser becomes an endpoint field here, this bump adds them. **No new operation, no migration, no new permission key**; every schema change is an additive field and the paths stay at 158.
+
+| Schema / operation | Change | Notes |
+|---|---|---|
+| `MaturityMetricDto` | gains `percentOfScale` (integer 0-100, nullable) | `current.value` as a whole percent of the top of the stored maturity scale (`SCALE_MAX`, 5): a mean of 4.5 is 90. Null whenever there is no mean, so an unassessed register is never 0 % |
+| `FrameworkCoverageDto` | gains `percentOfScale` (nullable) and `areasRated` | the same percent, per framework; `areasRated` is the number of `byArea` rows that carry a rating, so the card's "N areas assessed" is a server count |
+| `GET …/dashboard/top-risks` (`getDashboardTopRisks`) | gains the optional query `minLevel` (`RiskLevel`) | list only risks whose band **on the chosen basis** is that level or higher. Omitting it keeps the 0.15.0 behaviour exactly |
+| `DashboardTopRisksDto` | gains `minLevel` (the threshold as applied, nullable) and `belowMinLevel` | `belowMinLevel` counts carried, scored risks left out by the threshold (0 when none was asked for), so an empty list can say "nothing reaches High" rather than "nothing is carried"; `unscored` still counts every carried risk with no complete pair |
+
+Behaviour that is not visible in the schema:
+
+- **A threshold narrows the list, never the picture.** A risk under `minLevel` is counted in `belowMinLevel`, an unscored one in `unscored`, and `availability` is still `no_records` only when the register carries nothing at all.
+- **The six getting-started steps changed wording only** (the sample's titles and descriptions; step six no longer names four frameworks, because the applicable ones are the organisation's choice). The keys, the order and the way each step is derived are unchanged.
+
 ## 0.15.0 - A row of the mapping table can state its own category, objective and per-framework reference (additive)
 
 The Compliance Mapping screen of the sample product is a sheet: each governance-area row carries a category label beside its name, a control objective under it, and one free-text reference per framework column, and the Add/Edit dialog writes all of those in one form. The API held the area's name and description and the verified requirement links, so four of those five fields had no source and the cells could only ever show links. This bump stores what that screen asks for. 157 paths become 158 (`deleteMappingSheet` is the new operation), `MatrixNoteDto` and `MappingNoteInputDto` join the document, and three existing schemas **gained required fields**: `GovernanceAreaDto` (`category`, `controlObjective`), `MatrixRowDto` (`areaCategory`, `areaControlObjective`, `notes`), while `CreateGovernanceAreaDto` and `UpdateGovernanceAreaDto` gain the same three inputs as optional. The `AuditAction` enum gains `governance_area.sheet_deleted`. No permission key is added — the sheet rides on the `mapping.view` / `mapping.edit` the area already answers to.

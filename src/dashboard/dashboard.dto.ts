@@ -37,6 +37,12 @@ export class MaturityMetricDto {
   gap!: MeasuredDto;
   /** The subjects in the set: the denominator every coverage pair above is taken against. */
   applicable!: number;
+  /**
+   * `current.value` as a whole percent of the top of the maturity scale (a mean of 4.5 on 1 to 5 is 90).
+   * Null when nothing is rated: an unassessed register is never 0 %.
+   */
+  @ApiProperty({ type: Number, nullable: true })
+  percentOfScale!: number | null;
   @ApiProperty({ enum: DASHBOARD_STATUSES, nullable: true })
   status!: DashboardStatusValue | null;
 }
@@ -184,9 +190,14 @@ export class FrameworkCoverageDto {
   inScope!: number;
   /** Of those, how many carry a current maturity. The rest are counted, never read as zero. */
   rated!: number;
+  /** How many governance areas carry a rating for this framework: the length of `byArea` that is `ok`. */
+  areasRated!: number;
   current!: MeasuredDto;
   target!: MeasuredDto;
   gap!: MeasuredDto;
+  /** `current.value` as a whole percent of the top of the maturity scale; null when nothing is rated. */
+  @ApiProperty({ type: Number, nullable: true })
+  percentOfScale!: number | null;
   @ApiProperty({ type: GapBandsDto })
   gapBands!: GapBandsDto;
   /** Outstanding remediation tasks filed under this framework. */
@@ -314,10 +325,18 @@ export class DashboardTopRisksDto {
   asOf!: string;
   /** The number of rows asked for, as it was applied. */
   limit!: number;
+  /** The lowest band a row had to reach to be listed, as it was applied; null when none was asked for. */
+  @ApiProperty({ enum: RISK_LEVELS, enumName: 'RiskLevel', nullable: true })
+  minLevel!: RiskLevel | null;
   @ApiProperty({ type: [TopRiskDto] })
   items!: TopRiskDto[];
   /** Carried risks with no complete factor pair on this basis: the list has a tail, and it is named. */
   unscored!: number;
+  /**
+   * Carried, scored risks that sit below `minLevel` and so are not listed; 0 when no threshold was asked
+   * for. It lets an empty list say "nothing reaches High" instead of "nothing is carried".
+   */
+  belowMinLevel!: number;
   disclaimer!: string;
 }
 
@@ -336,4 +355,10 @@ export class TopRisksQueryDto {
   @Min(1)
   @Max(25)
   limit?: number;
+
+  /** Only list risks whose band on this basis is this one or higher ("Top high-risk areas" asks for HIGH). */
+  @ApiPropertyOptional({ enum: RISK_LEVELS, enumName: 'RiskLevel' })
+  @IsOptional()
+  @IsIn(RISK_LEVELS)
+  minLevel?: RiskLevel;
 }
